@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "992881631348",
+    "project_id": "kindkonnect-b7794",
+    "storage_bucket": "kindkonnect-b7794.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992881631348:android:a74755eb19cdb08ee23121",
+        "android_client_info": {
+          "package_name": "com.example.kindkonnect"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC93xvMGKGvCLF6aas1abmAwmfMpBFNjcY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:992881631348:android:ef4d6f03e7682452e23121",
+        "android_client_info": {
+          "package_name": "com.example.kindkonnect_final"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC93xvMGKGvCLF6aas1abmAwmfMpBFNjcY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
