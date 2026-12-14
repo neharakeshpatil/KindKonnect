@@ -346,13 +346,6 @@ Contributions and suggestions are welcome as the project evolves.
 4.  Commit your work with a clear commit message.
 5.  Open a pull request describing the changes.
 
-## Team
-
-**KindKonnect Project Team**
-
-Add the project team members, mentor details, institution, and contact
-information here.
-
 ------------------------------------------------------------------------
 
 *KindKonnect --- Small acts of kindness can create meaningful change.*
