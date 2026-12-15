@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'ngo_helper.dart';
 
 class NotificationNGO extends StatelessWidget {
   const NotificationNGO({Key? key}) : super(key: key);
 
-  // Stream for donation notifications
-  Stream<QuerySnapshot> getDonationNotifications() {
-    return FirebaseFirestore.instance
+  Stream<QuerySnapshot> getDonationNotifications() async* {
+    final ngoId = await getCurrentNgoId();
+    if (ngoId == null) return;
+    yield* FirebaseFirestore.instance
         .collection('donations')
-        .orderBy('timestamp', descending: true)
+        .where('ngoId', isEqualTo: ngoId)
         .snapshots();
   }
 
-  // Stream for application notifications
-  Stream<QuerySnapshot> getApplicationNotifications() {
-    return FirebaseFirestore.instance
+  Stream<QuerySnapshot> getApplicationNotifications() async* {
+    final ngoId = await getCurrentNgoId();
+    if (ngoId == null) return;
+    yield* FirebaseFirestore.instance
         .collection('responses')
-        .orderBy('timestamp', descending: true)
+        .where('ngoId', isEqualTo: ngoId)
         .snapshots();
   }
 
@@ -112,7 +115,13 @@ class DonationNotificationTab extends StatelessWidget {
           return const Center(child: Text("No donation notifications available."));
         }
 
-        final docs = snapshot.data!.docs;
+        final docs = [...snapshot.data!.docs]
+          ..sort((a, b) {
+            final ta = (a.data() as Map<String, dynamic>)['timestamp'];
+            final tb = (b.data() as Map<String, dynamic>)['timestamp'];
+            if (ta is! Timestamp || tb is! Timestamp) return 0;
+            return tb.compareTo(ta);
+          });
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: docs.length,
@@ -229,7 +238,7 @@ class ApplicationNotificationTab extends StatelessWidget {
     await FirebaseFirestore.instance.collection('Event').doc(eventId).get();
     if (eventDoc.exists) {
       final data = eventDoc.data();
-      return data?['eventName'] ?? 'Unknown Event';
+      return data?['eventinfo']?['eventName'] ?? 'Unknown Event';
     }
     return 'Unknown Event';
   }
@@ -248,7 +257,13 @@ class ApplicationNotificationTab extends StatelessWidget {
           return const Center(child: Text("No application notifications available."));
         }
 
-        final docs = snapshot.data!.docs;
+        final docs = [...snapshot.data!.docs]
+          ..sort((a, b) {
+            final ta = (a.data() as Map<String, dynamic>)['timestamp'];
+            final tb = (b.data() as Map<String, dynamic>)['timestamp'];
+            if (ta is! Timestamp || tb is! Timestamp) return 0;
+            return tb.compareTo(ta);
+          });
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: docs.length,

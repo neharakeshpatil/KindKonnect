@@ -77,7 +77,7 @@ class _ApplicationFormState extends State<ApplicationForm> {
             .doc(widget.eventId)
             .get();
 
-        final ngoId = eventDoc['ngoId'] ?? '';
+        final ngoId = (eventDoc.data() as Map<String, dynamic>?)?['ngoId'] ?? '';
 
         await FirebaseFirestore.instance.collection('responses').add({
           'eventId': widget.eventId,

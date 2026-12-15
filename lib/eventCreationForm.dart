@@ -5,6 +5,7 @@ import 'package:kindkonnect/homePage_NGO.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'DynamicForm.dart';
+import 'ngo_helper.dart';
 
 class EventCreationFormScreen extends StatefulWidget {
   @override
@@ -61,7 +62,7 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
   void _saveEventToFirestore(String eventId, List<Map<String, dynamic>> formFields) async {
     try {
       DocumentReference eventRef = FirebaseFirestore.instance.collection('Event').doc(eventId);
-
+      final ngoId = await getCurrentNgoId();
       await eventRef.set({
         'eventinfo': {
           'organizer': _organizerController.text.trim(),
@@ -74,6 +75,7 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
           'imagePath': _pickedImage?.path ?? '', // Storing local path
         },
         'formFields': formFields,
+        'ngoId': ngoId ?? '',
         'createdAt': FieldValue.serverTimestamp(),
       });
 

@@ -5,6 +5,7 @@ import 'forgotPasswordNGO.dart';
 import 'ngoDetails.dart';
 import 'homePage_NGO.dart';
 import 'donatePage.dart';
+import 'auth_errors.dart';
 
 void main() {
   runApp(MaterialApp(debugShowCheckedModeBanner: false, home: LoginScreen1()));
@@ -21,8 +22,8 @@ class _LoginScreenState extends State<LoginScreen1> {
   final TextEditingController passwordController = TextEditingController();
 
   Future<void> _login() async {
-    String username = usernameController.text.trim();
-    String password = passwordController.text.trim();
+    final String username = usernameController.text.trim();
+    final String password = passwordController.text.trim();
 
     if (username.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -32,37 +33,40 @@ class _LoginScreenState extends State<LoginScreen1> {
     }
 
     try {
-      // 🔹 Authenticate user using Firebase Authentication
-      UserCredential userCredential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: username,
-        password: password,
-      );
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(email: username, password: password);
 
-      // 🔹 Fetch additional NGO details from Firestore using UID
-      DocumentSnapshot ngoSnapshot = await FirebaseFirestore.instance
-          .collection("NGO_Auth") // Ensure this matches the registration collection
+      final DocumentSnapshot ngoSnapshot = await FirebaseFirestore.instance
+          .collection("NGO_Auth")
           .doc(userCredential.user!.uid)
           .get();
+
+      if (!mounted) return;
 
       if (ngoSnapshot.exists) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Login Successful!")),
         );
-
-        // 🚀 Navigate to Home Screen or Dashboard
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(
-            builder: (context) => DashboardPage(), // Change to your main screen
-          ),
+          MaterialPageRoute(builder: (context) => DashboardPage()),
         );
       } else {
+        // Signed in to Firebase but not an NGO (e.g. a normal user account)
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("NGO not found. Please register.")),
+          const SnackBar(
+            content: Text("This account is not registered as an NGO. "
+                "Please use the user login or register your NGO."),
+          ),
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyAuthError(e))),
+      );
     }
   }
 

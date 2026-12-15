@@ -8,22 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'homePage_NGO.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(KindKonnectApp());
-}
 
-class KindKonnectApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'KindKonnect',
-      home: SplashScreen(),
-    );
-  }
-}
 
 class SplashScreen extends StatefulWidget {
   @override
@@ -35,7 +20,6 @@ class _SplashScreenState extends State<SplashScreen>
   late AnimationController _controller;
   late Animation<double> _animation;
 
-  @override
   @override
   void initState() {
     super.initState();
@@ -57,41 +41,35 @@ class _SplashScreenState extends State<SplashScreen>
     });
   }
 
-  Future<void> _checkUserLoggedIn() async {
-    User? user = FirebaseAuth.instance.currentUser;
+  void _go(Widget page) {
+    if (!mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => page));
+  }
 
-    if (user != null) {
-      DocumentSnapshot doc = await FirebaseFirestore.instance
+  Future<void> _checkUserLoggedIn() async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        _go(OnboardingScreen());
+        return;
+      }
+
+      final DocumentSnapshot doc = await FirebaseFirestore.instance
           .collection('NGO_Auth')
           .doc(user.uid)
           .get();
 
-      if (doc.exists) {
-        var data = doc.data() as Map<String, dynamic>;
-        String role = data['role'];
-
-        if (role == "NGO") {
-          Navigator.pushReplacement(
-              context, MaterialPageRoute(builder: (_) => DashboardPage()));
-        } else {
-          Navigator.pushReplacement(
-              context, MaterialPageRoute(builder: (_) => HomePage()));
-        }
+      final data = doc.data() as Map<String, dynamic>?;
+      if (doc.exists && data?['role'] == "NGO") {
+        _go(DashboardPage());
       } else {
-        Navigator.pushReplacement(
-            context, MaterialPageRoute(builder: (_) => HomePage()));
+        _go(HomePage());
       }
-    } else {
-      Navigator.pushReplacement(
-          context, MaterialPageRoute(builder: (_) => OnboardingScreen()));
+    } catch (_) {
+      // e.g. offline or Firestore error: fall back to onboarding
+      _go(OnboardingScreen());
     }
-
-  Future.delayed(Duration(seconds: 3), () {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => OnboardingScreen()),
-      );
-    });
   }
 
   @override

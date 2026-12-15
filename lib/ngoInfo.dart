@@ -267,7 +267,11 @@ class _SmileFoundationScreenState extends State<ngoInfoScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (context) =>
-                                      DonationForm(donationType: donationType),
+                                      DonationForm(
+                                        donationType: donationType,
+                                        ngoId: widget.ngoId,
+                                        ngoName: organizationName,
+                                      ),
                                 ),
                               );
                             },

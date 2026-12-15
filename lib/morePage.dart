@@ -167,7 +167,7 @@ class MorePage extends StatelessWidget {
                 // Navigate to LoginScreen and remove previous routes
                 Navigator.pushAndRemoveUntil(
                   context,
-                  MaterialPageRoute(builder: (context) => KindKonnectApp()),
+                  MaterialPageRoute(builder: (context) => SplashScreen()),
                       (Route<dynamic> route) => false,
                 );
               },

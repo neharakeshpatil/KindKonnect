@@ -5,8 +5,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 class DonationForm extends StatefulWidget {
   final String donationType;
+  final String ngoId;
+  final String ngoName;
 
-  const DonationForm({Key? key, required this.donationType}) : super(key: key);
+  const DonationForm({
+    Key? key,
+    required this.donationType,
+    required this.ngoId,
+    required this.ngoName,
+  }) : super(key: key);
 
   @override
   _DonationFormState createState() => _DonationFormState();
@@ -51,7 +58,7 @@ class _DonationFormState extends State<DonationForm> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                _buildTextField("Enter your name", "Enter your full name", (value) {
+                _buildTextField("Enter on whose name you want to donate", "Enter your full name", (value) {
                   setState(() {
                     donorName = value!;
                   });
@@ -255,83 +262,96 @@ class _DonationFormState extends State<DonationForm> {
     );
   }
 
+  bool _isSubmitting = false;
+
   Widget _buildSubmitButton() {
     return Center(
       child: Container(
-        width: double.infinity, // This will make the button fill the available width
-        padding: const EdgeInsets.symmetric(horizontal: 12), // Optional, to add padding around the button
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF578E7E),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          onPressed: () async {
-            if (_formKey.currentState!.validate()) {
-              _formKey.currentState!.save();
-
-              try {
-                final user = FirebaseAuth.instance.currentUser;
-
-                final donationData = {
-                  'userId': user?.uid ?? '',
-                  'name': donorName,
-                  'idType': idType,
-                  'idNumber': idNumber,
-                  'donationItems': selectedItems,
-                  'donationMethod': donationMethod,
-                  'pickupLocation': pickupLocation,
-                  'pickupDate': pickupDate?.toIso8601String(),
-                  'pickupTime': pickupTime != null
-                      ? '${pickupTime!.hour}:${pickupTime!.minute.toString().padLeft(2, '0')}'
-                      : null,
-                  'timestamp': FieldValue.serverTimestamp(),
-                  'status': 'pending',
-                };
-
-                // 1. Save donation
-                await FirebaseFirestore.instance.collection('donations').add(donationData);
-
-                // 2. Find NGO by unique ID
-                const donatedNGOUniqueID = "1234578"; // Replace with dynamic ID if needed
-                final ngoQuery = await FirebaseFirestore.instance
-                    .collection('NGOs')
-                    .where('ngoDetails.uniqueID', isEqualTo: donatedNGOUniqueID)
-                    .get();
-
-                if (ngoQuery.docs.isNotEmpty) {
-                  final ngoDoc = ngoQuery.docs.first;
-                  final ngoUID = ngoDoc['uid'];
-                  final ngoUsername = ngoDoc['username'];
-
-                  // 3. Send notification
-                  await FirebaseFirestore.instance.collection('user_notifications').add({
-                    'receiver_uid': ngoUID,
-                    'message': "You received a new donation from $donorName.",
-                    'timestamp': FieldValue.serverTimestamp(),
-                    'username': ngoUsername,
-                  });
-                  print("✅ Notification sent to: $ngoUsername");
-                } else {
-                  print("❌ NGO with uniqueID not found");
-                }
-
-                // 4. Confirmation message
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text("Form submitted successfully!")),
-                );
-
-                Navigator.pop(context);
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Failed to submit: $e")),
-                );
-              }
-            }
-          },
+          onPressed: _isSubmitting ? null : _submitDonation,
           child: const Text("Submit", style: TextStyle(fontSize: 18, color: Colors.white)),
         ),
       ),
     );
+  }
+
+  void _showMessage(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// Returns an error message, or null if everything is valid.
+  String? _validateDonation() {
+    if (idType == null) return "Please select an ID type.";
+
+    if (idType == "Aadhaar") {
+      idNumber = idNumber.replaceAll(' ', '');
+      if (!RegExp(r'^\d{12}$').hasMatch(idNumber)) {
+        return "Aadhaar number must be 12 digits.";
+      }
+    } else {
+      idNumber = idNumber.trim().toUpperCase();
+      if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(idNumber)) {
+        return "Enter a valid PAN (e.g. ABCDE1234F).";
+      }
+    }
+
+    if (selectedItems.isEmpty) return "Please select what you want to donate.";
+    if (donationMethod == null) return "Please choose how you would like to donate.";
+    if (pickupDate == null) return "Please select a date.";
+    if (pickupTime == null) return "Please select a time.";
+    return null;
+  }
+
+  Future<void> _submitDonation() async {
+    if (!_formKey.currentState!.validate()) return;
+    _formKey.currentState!.save();
+
+    final error = _validateDonation();
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage("Please log in to donate.");
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await FirebaseFirestore.instance.collection('donations').add({
+        'userId': user.uid,
+        'ngoId': widget.ngoId,
+        'ngoName': widget.ngoName,
+        'name': donorName.trim(),
+        'idType': idType,
+        'idNumber': idNumber,
+        'donationItems': selectedItems,
+        'donationMethod': donationMethod,
+        'pickupLocation': donationMethod == "Pickup" ? pickupLocation.trim() : '',
+        'pickupDate': pickupDate?.toIso8601String(),
+        'pickupTime':
+        '${pickupTime!.hour}:${pickupTime!.minute.toString().padLeft(2, '0')}',
+        'timestamp': FieldValue.serverTimestamp(),
+        'status': 'pending',
+      });
+
+      if (!mounted) return;
+      _showMessage("Form submitted successfully!");
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage("Failed to submit. Please check your connection and try again.");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
 

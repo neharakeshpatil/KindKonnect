@@ -4,6 +4,7 @@ import 'forgotPasswordPeople.dart';
 import 'peopleRegistration.dart';
 import 'homePage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';// Assuming this is your next screen after login
+import 'auth_errors.dart';
 
 void main() {
   runApp(MaterialApp(debugShowCheckedModeBanner: false, home: LoginScreen()));
@@ -20,39 +21,57 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   Future<void> _login() async {
-    try {
-      final UserCredential userCredential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _usernameController.text.trim(),
-        password: _passwordController.text.trim(),
+    final email = _usernameController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter both email and password')),
       );
+      return;
+    }
 
-      User? user = userCredential.user;
-      if (user != null) {
-        // Fetch user details from 'users' collection only
-        DocumentSnapshot userDoc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+    try {
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(email: email, password: password);
 
-        if (userDoc.exists && userDoc.data() != null) {
-          Map<String, dynamic> userData = userDoc.data() as Map<String, dynamic>;
-          String username = userData['username'] ?? "User";
+      final User? user = userCredential.user;
+      if (user == null) return;
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Login Successful! Welcome, $username')),
-          );
+      final DocumentSnapshot userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
 
-          // Navigate to home page for users
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => HomePage()),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Login failed! You are not registered as a user.')),
-          );
-        }
+      if (!mounted) return;
+
+      if (userDoc.exists && userDoc.data() != null) {
+        final userData = userDoc.data() as Map<String, dynamic>;
+        final String username = userData['username'] ?? "User";
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Login Successful! Welcome, $username')),
+        );
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => HomePage()),
+        );
+      } else {
+        // Signed in to Firebase but not a normal user (e.g. an NGO account)
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This account is not registered as a user. '
+                'If you are an NGO, please use the NGO login.'),
+          ),
+        );
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Login Failed: $e')),
+        SnackBar(content: Text(friendlyAuthError(e))),
       );
     }
   }
