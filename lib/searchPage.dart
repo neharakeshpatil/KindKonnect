@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../bottom_nav_bar.dart';
+import 'bottom_nav_bar.dart';
 import 'ngoInfo.dart';
+import 'EventInfo.dart';
 
 class SearchPage extends StatefulWidget {
   @override
@@ -11,10 +12,122 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   TextEditingController _searchController = TextEditingController();
   List<String> _searchHistory = [];
-  List<DocumentSnapshot> _searchResults = [];
-  bool _isSearching = false;
 
-  void _onSearchSubmitted(String query) async {
+  // Results currently shown
+  List<DocumentSnapshot> _searchResults = [];
+  List<DocumentSnapshot> _eventResults = [];
+
+  // Everything loaded once from Firestore, searched locally
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _allNgos = [];
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _allEvents = [];
+
+  bool _isSearching = false;
+  bool _hasSearched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  // Safely read a lowercase text field from a nested map (may be missing)
+  String _text(dynamic map, String key) {
+    if (map is Map && map[key] != null) return map[key].toString().toLowerCase();
+    return '';
+  }
+
+  Future<void> _loadData() async {
+    try {
+      final db = FirebaseFirestore.instance;
+      final results = await Future.wait([
+        db.collection('NGOs').get(),
+        db.collection('Event').get(),
+      ]);
+
+      // Keep only finished registrations, and one entry per NGO unique ID
+      final seen = <String>{};
+      final ngos = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+      for (final doc in results[0].docs) {
+        final data = doc.data();
+        if (data['uid'] is! String) continue; // registration not finished
+        final key = _text(data['ngoDetails'], 'uniqueID');
+        if (key.isNotEmpty && !seen.add(key)) continue; // duplicate entry
+        ngos.add(doc);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _allNgos = ngos;
+        _allEvents = results[1].docs;
+      });
+      _runSearch(_searchController.text);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text("Could not load search data. Please check your connection.")),
+      );
+    }
+  }
+
+  void _runSearch(String query) {
+    final keywords = query
+        .toLowerCase()
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    if (keywords.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _eventResults = [];
+        _hasSearched = false;
+      });
+      return;
+    }
+
+    final ngos = _allNgos.where((doc) {
+      final data = doc.data();
+      final details = data['ngoDetails'];
+      final contact = data['contactDetails'];
+      final fields = [
+        _text(details, 'organizationName'),
+        _text(contact, 'address'),
+        _text(details, 'donationType'),
+        _text(details, 'description'),
+      ];
+      return keywords.any((k) => fields.any((f) => f.contains(k)));
+    }).toList();
+
+    final events = _allEvents.where((doc) {
+      final data = doc.data();
+      final info = data['eventinfo'];
+      final fields = [
+        _text(info, 'eventName'),
+        _text(info, 'organizer'),
+        _text(info, 'location'),
+        _text(info, 'description'),
+        _text(info, 'date'),
+      ];
+      return keywords.any((k) => fields.any((f) => f.contains(k)));
+    }).toList();
+
+    setState(() {
+      _searchResults = ngos;
+      _eventResults = events;
+      _hasSearched = true;
+    });
+  }
+
+  void _onSearchSubmitted(String query) {
+    query = query.trim();
     if (query.isNotEmpty && !_searchHistory.contains(query)) {
       setState(() {
         _searchHistory.insert(0, query);
@@ -23,30 +136,7 @@ class _SearchPageState extends State<SearchPage> {
         }
       });
     }
-
-    List<String> keywords = query.toLowerCase().split(',').map((e) => e.trim()).toList();
-
-    QuerySnapshot snapshot =
-    await FirebaseFirestore.instance.collection('NGOs').get();
-
-    List<DocumentSnapshot> filteredResults = snapshot.docs.where((doc) {
-      var data = doc.data() as Map<String, dynamic>;
-      String organizationName = data['ngoDetails']['organizationName']?.toLowerCase() ?? '';
-      String address = data['contactDetails']['address']?.toLowerCase() ?? '';
-      String donationType = data['ngoDetails']['donationType']?.toLowerCase() ?? '';
-      String description = data['ngoDetails']['description']?.toLowerCase() ?? '';
-
-      return keywords.any((keyword) =>
-      organizationName.contains(keyword) ||
-          address.contains(keyword) ||
-          donationType.contains(keyword) ||
-          description.contains(keyword));
-    }).toList();
-
-    setState(() {
-      _searchResults = filteredResults;
-      _isSearching = false;
-    });
+    _runSearch(query);
   }
 
   @override
@@ -78,8 +168,7 @@ class _SearchPageState extends State<SearchPage> {
                   SizedBox(height: 8),
                   Text(
                     "Connect",
-                    style:
-                    TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   SizedBox(height: 12),
                   Container(
@@ -102,16 +191,19 @@ class _SearchPageState extends State<SearchPage> {
                             prefixIcon:
                             Icon(Icons.search, color: Color(0xFF578E7E)),
                             border: InputBorder.none,
-                            contentPadding:
-                            EdgeInsets.symmetric(vertical: 12),
+                            contentPadding: EdgeInsets.symmetric(vertical: 12),
                           ),
+                          onChanged: (value) {
+                            setState(() {});
+                            _runSearch(value);
+                          },
                           onSubmitted: _onSearchSubmitted,
                         ),
                       ),
                     ),
                   ),
                   SizedBox(height: 10),
-                  if (_isSearching)
+                  if (_isSearching && _searchController.text.isEmpty)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -151,12 +243,16 @@ class _SearchPageState extends State<SearchPage> {
             ),
             SizedBox(height: 10),
             Expanded(
-              child: (_searchResults.isEmpty &&
+              child: (!_hasSearched &&
                   !_isSearching &&
                   _searchController.text.isEmpty)
                   ? _buildCategoryGrid()
-                  : _searchResults.isNotEmpty
+                  : (_searchResults.isNotEmpty || _eventResults.isNotEmpty)
                   ? _buildSearchResults()
+                  : _hasSearched
+                  ? const Center(
+                  child: Text("No results found",
+                      style: TextStyle(fontSize: 16)))
                   : Container(),
             ),
           ],
@@ -166,11 +262,49 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _buildSearchResults() {
+    final ngoCount = _searchResults.length;
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      itemCount: _searchResults.length,
+      itemCount: ngoCount + _eventResults.length,
       itemBuilder: (context, index) {
-        var data = _searchResults[index].data() as Map<String, dynamic>;
+        final isEvent = index >= ngoCount;
+        final doc =
+        isEvent ? _eventResults[index - ngoCount] : _searchResults[index];
+        final data = doc.data() as Map<String, dynamic>;
+
+        late final String title;
+        late final String body;
+        late final String footer;
+        late final VoidCallback onTap;
+
+        if (isEvent) {
+          final info = (data['eventinfo'] ?? {}) as Map;
+          title = "Event: ${info['eventName'] ?? 'Unnamed event'}";
+          body = (info['description'] ?? 'No description').toString();
+          footer = "${info['date'] ?? ''}  ${info['location'] ?? ''}".trim();
+          onTap = () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => EventDetailsPage(eventId: doc.id),
+              ),
+            );
+          };
+        } else {
+          final details = (data['ngoDetails'] ?? {}) as Map;
+          title = "From ${details['organizationName'] ?? 'Unknown'}";
+          body = (details['description'] ?? 'No description').toString();
+          footer = "Donation Type: ${details['donationType'] ?? 'Unknown'}";
+          onTap = () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ngoInfoScreen(ngoId: doc.id),
+              ),
+            );
+          };
+        }
+
         return Card(
           color: Color(0xFFFDF6E4),
           shape: RoundedRectangleBorder(
@@ -179,7 +313,7 @@ class _SearchPageState extends State<SearchPage> {
           ),
           child: ListTile(
             title: Text(
-              "From ${data['ngoDetails']['organizationName'] ?? 'Unknown'}",
+              title,
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             subtitle: Column(
@@ -187,12 +321,12 @@ class _SearchPageState extends State<SearchPage> {
               children: [
                 SizedBox(height: 4),
                 Text(
-                  data['ngoDetails']['description'] ?? 'No description',
+                  body,
                   style: TextStyle(fontSize: 14, color: Colors.black87),
                 ),
                 SizedBox(height: 8),
                 Text(
-                  "Donation Type: ${data['ngoDetails']['donationType'] ?? 'Unknown'}",
+                  footer,
                   style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -200,15 +334,7 @@ class _SearchPageState extends State<SearchPage> {
                 ),
               ],
             ),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      ngoInfoScreen(ngoId: _searchResults[index].id),
-                ),
-              );
-            },
+            onTap: onTap,
           ),
         );
       },
@@ -217,7 +343,7 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _buildCategoryGrid() {
     final List<Map<String, dynamic>> categories = [
-    {'icon': Icons.currency_rupee, 'label': "Financial\nDonations", 'query': "financial,money,funds"},
+      {'icon': Icons.currency_rupee, 'label': "Financial\nDonations", 'query': "financial,money,funds"},
       {'icon': Icons.card_giftcard, 'label': "In-Kind\nDonations", 'query': "in-kind,cloth,food,equipment"},
       {'icon': Icons.access_time, 'label': "Time &\nskills", 'query': "time,education"},
       {'icon': Icons.location_on, 'label': "Land & Property\nDonations", 'query': "land"},

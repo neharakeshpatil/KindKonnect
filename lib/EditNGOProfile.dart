@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'image_utils.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class EditNGOProfileScreen extends StatefulWidget {
@@ -110,7 +111,7 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
             "facebook": facebookController.text,
             "description": descriptionController.text,
             "donationType": donationTypeController.text,
-            "imageUrl": imageUrlController.text,
+            "imageUrl": normalizeImageUrl(imageUrlController.text),
           },
           "contactDetails": {
             "email": emailController.text,
@@ -131,7 +132,7 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
             "facebook": facebookController.text,
             "description": descriptionController.text,
             "donationType": donationTypeController.text,
-            "imageUrl": imageUrlController.text,
+            "imageUrl": normalizeImageUrl(imageUrlController.text),
           },
           "contactDetails": {
             "email": emailController.text,

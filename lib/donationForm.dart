@@ -332,7 +332,7 @@ class _DonationFormState extends State<DonationForm> {
         'ngoName': widget.ngoName,
         'name': donorName.trim(),
         'idType': idType,
-        'idNumber': idNumber,
+        'idNumberLast4': idNumber.substring(idNumber.length - 4),
         'donationItems': selectedItems,
         'donationMethod': donationMethod,
         'pickupLocation': donationMethod == "Pickup" ? pickupLocation.trim() : '',

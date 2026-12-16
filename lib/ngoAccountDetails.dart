@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:kindkonnect/loginNGO.dart';
 import 'ngoContactDetails.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'auth_errors.dart';
 
 
 class AccountDetailsScreen extends StatefulWidget {
@@ -27,42 +28,85 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
   final TextEditingController upiIdController = TextEditingController();
 
 
+  void _msg(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _saveAccountDetails() async {
-    if (usernameController.text.isEmpty || passwordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Username and Password are required")));
+    final String email = usernameController.text.trim();
+    final String password = passwordController.text.trim();
+
+    // 1. Validate everything BEFORE creating the account
+    if (email.isEmpty || password.isEmpty) {
+      _msg("Username and Password are required");
       return;
     }
 
+    final bool needsBank =
+        widget.selectedRole == 'NGO' || widget.selectedRole == 'All of the above';
+    if (needsBank) {
+      if (accountNoController.text.isEmpty || ifscCodeController.text.isEmpty) {
+        _msg("Please fill all required fields");
+        return;
+      }
+      if (accountNoController.text != confirmAccountNoController.text) {
+        _msg("Account numbers do not match!");
+        return;
+      }
+    }
+
+    final String collectionName = widget.selectedRole == 'NGO'
+        ? "NGOs"
+        : widget.selectedRole == 'Organization'
+        ? "Organization"
+        : "AllOfTheAbove";
+
+    User? createdUser;
+    DocumentReference<Map<String, dynamic>>? idRef;
+    bool idClaimed = false;
+
     try {
-      // Register NGO in Firebase Authentication (Separate from users)
-      UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: usernameController.text.trim(),
-        password: passwordController.text.trim(),
-      );
+      // Register NGO in Firebase Authentication (separate from users)
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(email: email, password: password);
+      createdUser = userCredential.user!;
+      final String ngoUid = createdUser.uid;
 
-      String ngoUid = userCredential.user!.uid; // Unique ID for NGO
+      final profileRef =
+      FirebaseFirestore.instance.collection(collectionName).doc(widget.ngoId);
 
-      // Prepare data for Firestore (Without storing password)
-      Map<String, dynamic> accountData = {
-        'uid': ngoUid, // Store unique ID
-        'username': usernameController.text.trim(),
-        'role': 'NGO', // Identify this as an NGO account
+      // 2. Claim this NGO's registration ID (one ID = one registration)
+      final profileSnap = await profileRef.get();
+      final String uniqueId =
+      ((profileSnap.data()?['ngoDetails']?['uniqueID']) ?? '').toString().trim();
+      if (uniqueId.isEmpty) throw Exception('missing-unique-id');
+
+      final ref = FirebaseFirestore.instance
+          .collection('allowedNgoIds')
+          .doc(uniqueId.toUpperCase().replaceAll('/', '_'));
+      idRef = ref;
+
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final snap = await tx.get(ref);
+        if (!snap.exists) throw Exception('invalid-unique-id');
+        if (snap.data()?['claimed'] == true) throw Exception('already-claimed');
+        tx.update(ref, {
+          'claimed': true,
+          'claimedBy': ngoUid,
+          'ngoId': widget.ngoId,
+        });
+      });
+      idClaimed = true;
+
+      // 3. Save private (bank) and public NGO data
+      final Map<String, dynamic> accountData = {
+        'uid': ngoUid,
+        'username': email,
+        'role': 'NGO',
       };
 
-      if (widget.selectedRole == 'NGO' || widget.selectedRole == 'All of the above') {
-        if (accountNoController.text.isEmpty || ifscCodeController.text.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Please fill all required fields")));
-          return;
-        }
-
-        if (accountNoController.text != confirmAccountNoController.text) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Account numbers do not match!")));
-          return;
-        }
-
+      if (needsBank) {
         accountData['bankAccountDetails'] = {
           'cardHolderName': cardHolderNameController.text.trim(),
           'accountNumber': accountNoController.text.trim(),
@@ -71,47 +115,51 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
         };
       }
 
-      // Store NGO login details in a separate collection in Firestore
       await FirebaseFirestore.instance
-          .collection("NGO_Auth") // Store NGO authentication details here
+          .collection("NGO_Auth")
           .doc(ngoUid)
           .set(accountData);
-
-      // Store NGO details in the specific Firestore collection
-      String collectionName = widget.selectedRole == 'NGO'
-          ? "NGOs"
-          : widget.selectedRole == 'Organization'
-          ? "Organization"
-          : "AllOfTheAbove";
 
       // Bank details stay private in NGO_Auth only; the public NGO
       // document must never contain them.
       final publicData = Map<String, dynamic>.from(accountData)
         ..remove('bankAccountDetails');
 
-      await FirebaseFirestore.instance
-          .collection(collectionName)
-          .doc(widget.ngoId)
-          .set(publicData, SetOptions(merge: true));
+      await profileRef.set(publicData, SetOptions(merge: true));
 
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Registration Successful!")));
+      // Registration done: sign out so the NGO logs in explicitly
+      await FirebaseAuth.instance.signOut();
 
-      // Redirect to login page
+      _msg("Registration Successful!");
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => LoginScreen1()),
-      ); // Ensure '/login' is registered in routes
-
+      );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error: $e")));
+      // Roll back so the NGO can try again cleanly
+      try {
+        if (idClaimed && idRef != null) {
+          await idRef.update({
+            'claimed': false,
+            'claimedBy': FieldValue.delete(),
+            'ngoId': FieldValue.delete(),
+          });
+        }
+        await createdUser?.delete();
+      } catch (_) {}
+
+      final String text = e.toString();
+      String message = friendlyAuthError(e);
+      if (text.contains('already-claimed')) {
+        message = "This NGO is already registered. Please log in instead.";
+      } else if (text.contains('invalid-unique-id') ||
+          text.contains('missing-unique-id')) {
+        message = "Invalid NGO Unique ID. Please go back and check it.";
+      }
+      _msg(message);
     }
   }
-
-
-
-
 
   @override
   Widget build(BuildContext context) {

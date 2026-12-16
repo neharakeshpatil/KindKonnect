@@ -22,8 +22,6 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
   final TextEditingController descriptionController = TextEditingController();
   final TextEditingController donationTypeController = TextEditingController();
 
-  final List<String> allowedUniqueIDs = ['MH/2021/0297231', 'MH/2024/0437791', 'MH/2021/0289943'];
-
   Future<void> _selectTime(BuildContext context, bool isOpeningTime) async {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
@@ -46,9 +44,31 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
       return;
     }
 
-    if (!allowedUniqueIDs.contains(uniqueIDController.text.trim())) {
+    // Check the Unique ID against the list stored in Firestore
+    final String uniqueId = uniqueIDController.text.trim();
+    final String idKey = uniqueId.toUpperCase().replaceAll('/', '_');
+    try {
+      final idSnap = await FirebaseFirestore.instance
+          .collection('allowedNgoIds')
+          .doc(idKey)
+          .get();
+      if (!mounted) return;
+      if (!idSnap.exists) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Invalid Unique ID. Please enter a valid one.")),
+        );
+        return;
+      }
+      if ((idSnap.data() ?? {})['claimed'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("This NGO is already registered. Please log in instead.")),
+        );
+        return;
+      }
+    } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Invalid Unique ID. Please enter a valid one.")),
+        const SnackBar(content: Text("Could not verify the ID. Please check your connection.")),
       );
       return;
     }
@@ -59,7 +79,7 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
     Map<String, dynamic> ngoData = {
       'ngoDetails': {
         'organizationName': organizationNameController.text,
-        'uniqueID': uniqueIDController.text,
+        'uniqueID': uniqueId,
         'role': selectedRole,
         'openingTime': openingTime?.format(context) ?? "Not specified",
         'closingTime': closingTime?.format(context) ?? "Not specified",
@@ -73,6 +93,7 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
 
     try {
       await docRef.set(ngoData);
+      if (!mounted) return;
       String ngoId = docRef.id;
       Navigator.push(
         context,
