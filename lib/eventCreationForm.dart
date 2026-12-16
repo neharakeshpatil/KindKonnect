@@ -59,34 +59,58 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
     }
   }
 
-  void _saveEventToFirestore(String eventId, List<Map<String, dynamic>> formFields) async {
-    try {
-      DocumentReference eventRef = FirebaseFirestore.instance.collection('Event').doc(eventId);
-      final ngoId = await getCurrentNgoId();
-      await eventRef.set({
-        'eventinfo': {
-          'organizer': _organizerController.text.trim(),
-          'eventName': _eventNameController.text.trim(),
-          'location': _locationController.text.trim(),
-          'date': _dateController.text.trim(),
-          'time': _timeController.text.trim(),
-          'description': _descriptionController.text.trim(),
-          'volunteersRequired': _volunteerController.text.trim(),
-          'imagePath': _pickedImage?.path ?? '', // Storing local path
-        },
-        'formFields': formFields,
-        'ngoId': ngoId ?? '',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Event created successfully!")),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to create event: $e")),
-      );
+  String? _validateEvent() {
+    if (_organizerController.text.trim().isEmpty) return "Please enter the organizer name.";
+    if (_eventNameController.text.trim().isEmpty) return "Please enter the event name.";
+    if (_locationController.text.trim().isEmpty) return "Please enter the location.";
+    if (_dateController.text.trim().isEmpty) return "Please select the event date.";
+    if (_timeController.text.trim().isEmpty) return "Please select the event time.";
+    if (_descriptionController.text.trim().isEmpty) return "Please describe the event.";
+    final volunteers = int.tryParse(_volunteerController.text.trim());
+    if (volunteers == null || volunteers <= 0) {
+      return "Enter a valid number of volunteers (1 or more).";
     }
+    return null;
+  }
+
+  Future<void> _onNext() async {
+    final error = _validateEvent();
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
+    final ngoId = await getCurrentNgoId();
+    if (!mounted) return;
+    if (ngoId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Could not find your NGO profile. Please log in again.")),
+      );
+      return;
+    }
+
+    final eventId = FirebaseFirestore.instance.collection('Event').doc().id;
+    final eventData = {
+      'eventinfo': {
+        'organizer': _organizerController.text.trim(),
+        'eventName': _eventNameController.text.trim(),
+        'location': _locationController.text.trim(),
+        'date': _dateController.text.trim(),
+        'time': _timeController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'volunteersRequired': _volunteerController.text.trim(),
+        'imagePath': _pickedImage?.path ?? '',
+      },
+      'ngoId': ngoId,
+    };
+
+    // Nothing is saved yet. The event is created when the form is submitted.
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => DynamicFormPage(eventId: eventId, eventData: eventData),
+      ),
+    );
   }
 
   Widget _buildButton({required String text, required VoidCallback onPressed, bool isPrimary = true}) {
@@ -175,23 +199,7 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
                   SizedBox(width: 16),
                   _buildButton(
                     text: "Next",
-                    onPressed: () async {
-                      String eventId =
-                          FirebaseFirestore.instance.collection('events').doc().id;
-
-                      _saveEventToFirestore(eventId, []); // Initial save
-
-                      final formFields = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => DynamicFormPage(eventId: eventId),
-                        ),
-                      );
-
-                      if (formFields != null) {
-                        _saveEventToFirestore(eventId, formFields); // Save with form fields
-                      }
-                    },
+                    onPressed: _onNext,
                     isPrimary: true,
                   ),
                 ],

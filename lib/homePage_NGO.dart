@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'bottom_nav_bar_NGO.dart'; // Assuming this exists
 import 'eventCreationForm.dart';
+import 'ngo_helper.dart';
 
 class KindKonnectApp extends StatelessWidget {
   @override
@@ -33,23 +34,33 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _fetchAllCounts() async {
     try {
-      final counts = await Future.wait([
-        FirebaseFirestore.instance.collection('users').get(),
-        FirebaseFirestore.instance.collection('NGOs').get(),
-        FirebaseFirestore.instance.collection('Event').get(),
-        FirebaseFirestore.instance.collection('donations').get(),
-        FirebaseFirestore.instance.collection('responses').get(),
+      final ngoId = await getCurrentNgoId() ?? '__none__';
+      final db = FirebaseFirestore.instance;
+
+      final results = await Future.wait([
+        db.collection('NGOs').get(),
+        db.collection('Event').where('ngoId', isEqualTo: ngoId).get(),
+        db.collection('donations').where('ngoId', isEqualTo: ngoId).get(),
+        db.collection('responses').where('ngoId', isEqualTo: ngoId).get(),
       ]);
 
+      // Supporters = distinct people who donated to or applied with this NGO
+      final supporters = <String>{};
+      for (final d in [...results[2].docs, ...results[3].docs]) {
+        final uid = d.data()['userId'];
+        if (uid is String && uid.isNotEmpty) supporters.add(uid);
+      }
+
+      if (!mounted) return;
       setState(() {
-        usersCount = counts[0].size;
-        ngosCount = counts[1].size;
-        eventsCount = counts[2].size;
-        donationsCount = counts[3].size;
-        volunteersCount = counts[4].size;
+        usersCount = supporters.length;
+        ngosCount = results[0].size;
+        eventsCount = results[1].size;
+        donationsCount = results[2].size;
+        volunteersCount = results[3].size;
       });
     } catch (e) {
-      print("Error fetching counts: $e");
+      debugPrint("Error fetching counts: $e");
     }
   }
 
@@ -106,7 +117,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   physics: NeverScrollableScrollPhysics(),
                   childAspectRatio: 1,
                   children: [
-                    _buildDashboardCard("Users", usersCount, Icons.people),
+                    _buildDashboardCard("Supporters", usersCount, Icons.people),
                     _buildDashboardCard("NGOs", ngosCount, Icons.business),
                     _buildDashboardCard("Events", eventsCount, Icons.event),
                     _buildDashboardCard("Donations", donationsCount, Icons.volunteer_activism),

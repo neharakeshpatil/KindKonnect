@@ -6,8 +6,10 @@ import 'manageEventPage.dart';
 
 class DynamicFormPage extends StatefulWidget {
   final String eventId;
+  final Map<String, dynamic>? eventData;
 
-  const DynamicFormPage({Key? key, required this.eventId}) : super(key: key);
+  const DynamicFormPage({Key? key, required this.eventId, this.eventData})
+      : super(key: key);
 
   @override
   _DynamicFormPageState createState() => _DynamicFormPageState();
@@ -49,39 +51,68 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
     });
   }
 
-  void _confirmAndSubmit(String eventId) async {
-    if (fields.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please add at least one field!")),
-      );
+  bool _isSubmitting = false;
+
+  String? _validateFields() {
+    if (fields.isEmpty) return "Please add at least one field!";
+    for (int i = 0; i < fields.length; i++) {
+      final f = fields[i];
+      final label = (f['label'] ?? '').toString().trim();
+      if (label.isEmpty) return "Please enter a label for field ${i + 1}.";
+
+      final needsOptions =
+      ['Dropdown', 'RadioButton', 'Checkbox'].contains(f['type']);
+      final options = (f['options'] as List)
+          .where((o) => o.toString().trim().isNotEmpty)
+          .toList();
+      if (needsOptions && options.isEmpty) {
+        return "Please add options for \"$label\".";
+      }
+    }
+    return null;
+  }
+
+  Future<void> _confirmAndSubmit(String eventId) async {
+    if (_isSubmitting) return;
+
+    final error = _validateFields();
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
 
+    setState(() => _isSubmitting = true);
     try {
-      DocumentReference eventRef = FirebaseFirestore.instance
-          .collection('Event')
-          .doc(eventId);
+      final formFields = fields.map((field) => {
+        'type': field['type'],
+        'label': field['label'].toString().trim(),
+        'options': (field['options'] as List)
+            .map((o) => o.toString().trim())
+            .where((o) => o.isNotEmpty)
+            .toList(),
+      }).toList();
 
-      await eventRef.update({
-        'formFields': fields.map((field) => {
-          'type': field['type'],
-          'label': field['label'],
-          'options': field['options'],
-        }).toList(),
+      await FirebaseFirestore.instance.collection('Event').doc(eventId).set({
+        ...?widget.eventData,
+        'formFields': formFields,
+        'createdAt': FieldValue.serverTimestamp(),
       });
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Form submitted successfully!")),
+        const SnackBar(content: Text("Event created successfully!")),
       );
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => ManageEventsPage()),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error submitting form: $e")),
+        const SnackBar(content: Text("Could not create the event. Please try again.")),
       );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -272,7 +303,7 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
               const SizedBox(height: 10),
             if (isPreviewMode)
               ElevatedButton(
-                onPressed: () => _confirmAndSubmit(widget.eventId),
+                onPressed: _isSubmitting ? null : () => _confirmAndSubmit(widget.eventId),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF578E7E),
                   foregroundColor: Colors.white,

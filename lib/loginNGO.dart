@@ -6,6 +6,7 @@ import 'ngoDetails.dart';
 import 'homePage_NGO.dart';
 import 'donatePage.dart';
 import 'auth_errors.dart';
+import 'ngo_helper.dart';
 
 void main() {
   runApp(MaterialApp(debugShowCheckedModeBanner: false, home: LoginScreen1()));

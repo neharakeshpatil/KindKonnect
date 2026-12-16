@@ -84,10 +84,15 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
           ? "Organization"
           : "AllOfTheAbove";
 
+      // Bank details stay private in NGO_Auth only; the public NGO
+      // document must never contain them.
+      final publicData = Map<String, dynamic>.from(accountData)
+        ..remove('bankAccountDetails');
+
       await FirebaseFirestore.instance
           .collection(collectionName)
           .doc(widget.ngoId)
-          .set(accountData, SetOptions(merge: true));
+          .set(publicData, SetOptions(merge: true));
 
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Registration Successful!")));

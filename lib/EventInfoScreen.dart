@@ -10,11 +10,6 @@ class EventDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final eventRef = FirebaseFirestore.instance.collection('Event').doc(eventId);
 
-    final responseStream = FirebaseFirestore.instance
-        .collection('responses')
-        .where('eventId', isEqualTo: eventId)
-        .snapshots();
-
     return Scaffold(
       backgroundColor: const Color(0xFFFDF6E4),
       body: SafeArea(
@@ -30,6 +25,11 @@ class EventDetailPage extends StatelessWidget {
 
             var eventData = snapshot.data!.data() as Map<String, dynamic>;
             var eventInfo = eventData['eventinfo'] ?? {};
+            final responseStream = FirebaseFirestore.instance
+                .collection('responses')
+                .where('eventId', isEqualTo: eventId)
+                .where('ngoId', isEqualTo: eventData['ngoId'] ?? '')
+                .snapshots();
 
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
