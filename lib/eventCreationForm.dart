@@ -1,10 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:kindkonnect/homePage_NGO.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'DynamicForm.dart';
+import 'image_utils.dart';
 import 'ngo_helper.dart';
 
 class EventCreationFormScreen extends StatefulWidget {
@@ -13,8 +12,7 @@ class EventCreationFormScreen extends StatefulWidget {
 }
 
 class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
-  final picker = ImagePicker();
-  File? _pickedImage;
+  String _imageUrl = '';
 
   TextEditingController _organizerController = TextEditingController();
   TextEditingController _eventNameController = TextEditingController();
@@ -50,13 +48,59 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
     }
   }
 
-  Future<void> _pickImageFromGallery() async {
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (pickedFile != null) {
-      setState(() {
-        _pickedImage = File(pickedFile.path);
-      });
+  Future<void> _askForImageUrl() async {
+    final controller = TextEditingController(text: _imageUrl);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text("Event image link"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                hintText: "Paste image URL or Google Drive link",
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              "For Google Drive, set sharing to \"Anyone with the link\".",
+              style: TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text("Cancel"),
+          ),
+          if (_imageUrl.isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, ''),
+              child: const Text("Remove"),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text("Save"),
+          ),
+        ],
+      ),
+    );
+
+    if (result == null) return; // cancelled
+    final cleaned = result.trim();
+    if (cleaned.isNotEmpty && !isValidImageUrl(cleaned)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please paste a valid link starting with https://")),
+      );
+      return;
     }
+    if (!mounted) return;
+    setState(() => _imageUrl = normalizeImageUrl(cleaned));
   }
 
   String? _validateEvent() {
@@ -99,7 +143,7 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
         'time': _timeController.text.trim(),
         'description': _descriptionController.text.trim(),
         'volunteersRequired': _volunteerController.text.trim(),
-        'imagePath': _pickedImage?.path ?? '',
+        if (_imageUrl.isNotEmpty) 'imageUrl': _imageUrl,
       },
       'ngoId': ngoId,
     };
@@ -169,7 +213,7 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
               Text("Event Image", style: TextStyle(fontWeight: FontWeight.bold)),
               SizedBox(height: 8),
               GestureDetector(
-                onTap: _pickImageFromGallery,
+                onTap: _askForImageUrl,
                 child: Container(
                   height: 150,
                   width: double.infinity,
@@ -177,8 +221,22 @@ class _EventCreationFormScreenState extends State<EventCreationFormScreen> {
                     border: Border.all(color: Colors.black),
                     color: Colors.grey[200],
                   ),
-                  child: _pickedImage != null
-                      ? Image.file(_pickedImage!, fit: BoxFit.cover)
+                  child: _imageUrl.isNotEmpty
+                      ? Image.network(
+                    _imageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.broken_image, size: 40, color: Colors.grey),
+                          SizedBox(height: 4),
+                          Text("Could not load image. Check the link.",
+                              style: TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  )
                       : Center(child: Icon(Icons.image, size: 40, color: Colors.grey)),
                 ),
               ),

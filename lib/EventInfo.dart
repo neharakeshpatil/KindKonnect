@@ -19,6 +19,11 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
   String description = "Event details...";
   String imageUrl = "https://www.spjimr.org/wp-content/uploads/2023/03/beach-4-min-jpg.webp"; // Placeholder image
   TextEditingController emailController = TextEditingController();
+  int? volunteersRequired;
+  int acceptedCount = 0;
+
+  bool get isFull =>
+      volunteersRequired != null && acceptedCount >= volunteersRequired!;
 
   @override
   void initState() {
@@ -31,12 +36,20 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
       DocumentSnapshot doc = await FirebaseFirestore.instance.collection('Event').doc(widget.eventId).get();
       if (doc.exists) {
         var eventData = doc['eventinfo'];
+        if (!mounted) return;
         setState(() {
           eventName = eventData['eventName'] ?? eventName;
           location = eventData['location'] ?? location;
           dateTime = "${eventData['date']} - ${eventData['time']}";
           description = eventData['description'] ?? description;
-          imageUrl = eventData.containsKey('imageUrl') ? eventData['imageUrl'] : imageUrl;
+          final savedImage = (eventData['imageUrl'] ?? '').toString();
+          if (savedImage.isNotEmpty) imageUrl = savedImage;
+          volunteersRequired =
+              int.tryParse((eventData['volunteersRequired'] ?? '').toString());
+          acceptedCount =
+              ((doc.data() as Map<String, dynamic>)['acceptedCount'] as num?)
+                  ?.toInt() ??
+                  0;
         });
       }
     } catch (e) {
@@ -143,7 +156,18 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
               // Event Image
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(imageUrl, height: 200, width: double.infinity, fit: BoxFit.cover),
+                child: Image.network(
+                  imageUrl,
+                  height: 200,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 200,
+                    width: double.infinity,
+                    color: Colors.grey[300],
+                    child: Icon(Icons.broken_image, size: 50, color: Colors.grey[700]),
+                  ),
+                ),
               ),
 
               SizedBox(height: 10),
@@ -196,6 +220,21 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                       Text(dateTime, style: TextStyle(color: Colors.black)),
                     ],
                   ),
+                  if (volunteersRequired != null) ...[
+                    SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.groups, size: 16, color: isFull ? Colors.red : Colors.black),
+                        SizedBox(width: 4),
+                        Text(
+                          isFull
+                              ? "Event full - no more volunteers needed"
+                              : "$acceptedCount of $volunteersRequired volunteer spots filled",
+                          style: TextStyle(color: isFull ? Colors.red : Colors.black),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
 
@@ -240,21 +279,25 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                 width: double.infinity,
                 child: // In your EventDetailsPage build method, update the Enroll Now button:
                 ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
+                  onPressed: isFull
+                      ? null
+                      : () async {
+                    await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => ApplicationForm(eventId: widget.eventId),
                       ),
                     );
+                    if (mounted) fetchEventData();
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Color(0xFF578E7E),
+                    disabledBackgroundColor: Colors.grey,
                     padding: EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
-                    "Enroll Now",
+                    isFull ? "Event Full" : "Enroll Now",
                     style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

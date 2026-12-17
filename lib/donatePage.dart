@@ -47,24 +47,45 @@ class KindFundScreen extends StatelessWidget {
       body: StreamBuilder(
         stream: FirebaseFirestore.instance.collection("NGOs").snapshots(),
         builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  "Could not load NGOs. Please check your connection and try again.",
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
           if (!snapshot.hasData) {
             return Center(child: CircularProgressIndicator());
           }
 
-          var data = snapshot.data!.docs;
+          // Only NGOs that finished registration (they have a login account).
+          // Half-finished registrations must not appear, because a donation
+          // sent to them would never reach any NGO.
+          var data = snapshot.data!.docs.where((doc) {
+            final m = doc.data() as Map<String, dynamic>;
+            return m['uid'] is String && m['ngoDetails'] is Map;
+          }).toList();
+
+          if (data.isEmpty) {
+            return Center(child: Text("No NGOs available yet."));
+          }
 
           return ListView.builder(
             padding: EdgeInsets.all(16),
             itemCount: data.length,
             itemBuilder: (context, index) {
               var ngo = data[index];
-              var details = ngo['ngoDetails'];
+              var details = (ngo.data() as Map<String, dynamic>)['ngoDetails'] as Map;
 
               return NGOCard(
-                imageUrl: details['imageUrl'] ?? '', // Dynamic image URL from Firestore
-                title: details['organizationName'],
-                description: details['description'],
-                donationType: details['donationType'],
+                imageUrl: (details['imageUrl'] ?? '').toString(), // Dynamic image URL from Firestore
+                title: (details['organizationName'] ?? 'Unknown').toString(),
+                description: (details['description'] ?? '').toString(),
+                donationType: (details['donationType'] ?? 'Not specified').toString(),
                 onTap: () {
                   Navigator.push(
                     context,
@@ -120,6 +141,12 @@ class NGOCard extends StatelessWidget {
               fit: BoxFit.cover,
               height: 200,
               width: double.infinity,
+              errorBuilder: (context, error, stackTrace) => Container(
+                height: 200,
+                width: double.infinity,
+                color: Colors.grey[300],
+                child: Icon(Icons.broken_image, size: 60, color: Colors.grey[700]),
+              ),
             )
                 : Container(
               height: 200,

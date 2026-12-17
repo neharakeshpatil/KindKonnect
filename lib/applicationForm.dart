@@ -26,89 +26,115 @@ class _ApplicationFormState extends State<ApplicationForm> {
 
   Future<void> _loadFormFields() async {
     try {
-      DocumentSnapshot doc = await FirebaseFirestore.instance
+      final doc = await FirebaseFirestore.instance
           .collection('Event')
           .doc(widget.eventId)
           .get();
 
-      if (doc.exists && doc.data().toString().contains('formFields')) {
-        setState(() {
-          formFields = List<Map<String, dynamic>>.from(doc['formFields'] ?? []);
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          isLoading = false;
-        });
-      }
-    } catch (e) {
+      final fields = doc.data()?['formFields'];
+      if (!mounted) return;
       setState(() {
+        if (fields is List) {
+          formFields = fields
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+        }
         isLoading = false;
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error loading form: $e")),
+        const SnackBar(content: Text("Could not load the form. Please try again.")),
       );
     }
   }
 
+  bool _isSubmitting = false;
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _submitResponse() async {
-    if (_formKey.currentState?.saveAndValidate() ?? false) {
-      final formData = _formKey.currentState?.value;
+    if (_isSubmitting) return; // ignore double taps
+    if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
 
-      bool hasData = formData?.values.any((value) =>
-      value != null &&
-          value.toString().trim().isNotEmpty &&
-          value != false) ??
-          false;
+    final formData = _formKey.currentState?.value;
 
-      if (!hasData) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please fill at least one field")),
-        );
+    bool hasData = formData?.values.any((value) =>
+    value != null &&
+        value.toString().trim().isNotEmpty &&
+        value != false) ??
+        false;
+
+    if (!hasData) {
+      _snack("Please fill at least one field");
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _snack("Please log in to apply.");
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final db = FirebaseFirestore.instance;
+
+      // 1. The event must exist, belong to an NGO, and still have room
+      final eventDoc = await db.collection('Event').doc(widget.eventId).get();
+      final event = eventDoc.data();
+      final ngoId = (event?['ngoId'] ?? '').toString();
+      if (!eventDoc.exists || ngoId.isEmpty) {
+        _snack("This event is not accepting applications.");
         return;
       }
 
-      try {
-        final user = FirebaseAuth.instance.currentUser;
-
-        // Get event to fetch ngoId
-        final eventDoc = await FirebaseFirestore.instance
-            .collection('Event')
-            .doc(widget.eventId)
-            .get();
-
-        final ngoId = (eventDoc.data() as Map<String, dynamic>?)?['ngoId'] ?? '';
-
-        await FirebaseFirestore.instance.collection('responses').add({
-          'eventId': widget.eventId,
-          'ngoId': ngoId,
-          'formData': formData,
-          'timestamp': FieldValue.serverTimestamp(),
-          'status': 'pending',
-          'userId': user?.uid ?? '', // Correct field name
-        });
-
-
-        // Create notification for NGO
-        await FirebaseFirestore.instance.collection('notifications').add({
-          'ngoId': ngoId,
-          'eventId': widget.eventId,
-          'type': 'application_submitted',
-          'message': 'A new application was submitted for your event.',
-          'timestamp': FieldValue.serverTimestamp(),
-          'seen': false,
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Application submitted successfully!")),
-        );
-
-        Navigator.pop(context);
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error submitting application: $e")),
-        );
+      final required = int.tryParse(
+          (event?['eventinfo']?['volunteersRequired'] ?? '').toString());
+      final accepted = ((event?['acceptedCount'] as num?) ?? 0).toInt();
+      if (required != null && accepted >= required) {
+        _snack("Sorry, this event already has all the volunteers it needs.");
+        return;
       }
+
+      // 2. One application per person per event
+      final existing = await db
+          .collection('responses')
+          .where('userId', isEqualTo: user.uid)
+          .where('eventId', isEqualTo: widget.eventId)
+          .limit(1)
+          .get();
+      if (existing.docs.isNotEmpty) {
+        final status =
+        (existing.docs.first.data()['status'] ?? 'pending').toString();
+        _snack(status == 'accepted'
+            ? "You are already accepted for this event."
+            : status == 'rejected'
+            ? "Your application for this event was not accepted."
+            : "You have already applied. Please wait for the NGO's response.");
+        return;
+      }
+
+      await db.collection('responses').add({
+        'eventId': widget.eventId,
+        'ngoId': ngoId,
+        'formData': formData,
+        'timestamp': FieldValue.serverTimestamp(),
+        'status': 'pending',
+        'userId': user.uid,
+      });
+
+      _snack("Application submitted successfully!");
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      _snack("Could not submit your application. Please check your connection and try again.");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 

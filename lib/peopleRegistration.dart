@@ -3,10 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'loginPeople.dart';
-
-void main() {
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: RegistrationScreen()));
-}
+import 'auth_errors.dart';
+import 'validators.dart';
 
 class RegistrationScreen extends StatefulWidget {
   @override
@@ -25,54 +23,70 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
   bool _obscurePassword = true; // Password visibility toggle
 
+  bool _isRegistering = false;
+
+  void _toast(String msg, Color color, {bool long = false}) {
+    Fluttertoast.showToast(
+      msg: msg,
+      toastLength: long ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT,
+      gravity: ToastGravity.BOTTOM,
+      backgroundColor: color,
+      textColor: Colors.white,
+    );
+  }
+
   Future<void> _register() async {
-    if (_formKey.currentState?.validate() ?? false) {
+    if (_isRegistering) return; // ignore double taps
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final String email = _emailController.text.trim();
+    final String phone = normalizePhone(_phoneController.text) ?? _phoneController.text.trim();
+
+    setState(() => _isRegistering = true);
+
+    User? createdUser;
+    bool success = false;
+    try {
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(
+        email: email,
+        password: _passwordController.text,
+      );
+
+      createdUser = userCredential.user;
+      if (createdUser == null) throw Exception('no-user');
+
+      await FirebaseFirestore.instance.collection('users').doc(createdUser.uid).set({
+        'username': _usernameController.text.trim(),
+        'email': email,
+        'phone': phone,
+        'address': _addressController.text.trim(),
+        'gender': _selectedGender,
+        'dob': _dateController.text,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Registration done: the person logs in explicitly on the next screen
+      await FirebaseAuth.instance.signOut();
+      success = true;
+    } catch (e) {
+      // Roll back the half-created account so they can try again cleanly
       try {
-        final UserCredential userCredential = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(
-          email: _emailController.text,
-          password: _passwordController.text,
-        );
-
-        User? user = userCredential.user;
-        if (user != null) {
-          await FirebaseFirestore.instance.collection('users')
-              .doc(user.uid)
-              .set({
-            'username': _usernameController.text,
-            'email': _emailController.text,
-            'phone': _phoneController.text,
-            'address': _addressController.text,
-            'gender': _selectedGender,
-            'dob': _dateController.text,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-
-          Fluttertoast.showToast(
-            msg: "Registration Successful!",
-            toastLength: Toast.LENGTH_SHORT,
-            gravity: ToastGravity.BOTTOM,
-            backgroundColor: Colors.green,
-            textColor: Colors.white,
-          );
-
-          await Future.delayed(Duration(seconds: 2));
-
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => LoginScreen()),
-          );
-        }
-      } catch (e) {
-        Fluttertoast.showToast(
-          msg: "Error: ${e.toString()}",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
-      }
+        await createdUser?.delete();
+      } catch (_) {}
+      _toast(friendlyAuthError(e), Colors.red, long: true);
+      if (mounted) setState(() => _isRegistering = false);
     }
+
+    if (!success) return;
+
+    _toast("Registration Successful!", Colors.green);
+    await Future.delayed(Duration(seconds: 2));
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => LoginScreen()),
+    );
   }
 
   @override
@@ -153,7 +167,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 borderSide: BorderSide.none),
           ),
           validator: (value) {
-            if (value?.isEmpty ?? true) return '$label is required';
+            final text = value?.trim() ?? '';
+            if (text.isEmpty) return '$label is required';
+            if (label == "Email ID" && !isValidEmail(text)) {
+              return 'Enter a valid email address';
+            }
+            if (label == "Phone Number" && normalizePhone(text) == null) {
+              return 'Enter a valid 10-digit mobile number';
+            }
             return null;
           },
         ),

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'ngoAccountDetails.dart';
 import 'ngoDetails.dart';
+import 'validators.dart';
 
 class ContactDetailsScreen extends StatefulWidget {
   final String ngoId;
@@ -19,18 +20,41 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
   final TextEditingController pincodeController = TextEditingController();
   final TextEditingController addressController = TextEditingController();
 
+  void _msg(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _saveContactDetails() async {
-    if (phoneController.text.isEmpty || emailController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please fill all fields")));
+    final String email = emailController.text.trim();
+    final String phoneInput = phoneController.text.trim();
+    final String pincode = pincodeController.text.trim();
+    final String address = addressController.text.trim();
+
+    if (email.isEmpty || phoneInput.isEmpty || pincode.isEmpty || address.isEmpty) {
+      _msg("Please fill all fields");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      _msg("Please enter a valid email address");
+      return;
+    }
+    final String? phone = normalizePhone(phoneInput);
+    if (phone == null) {
+      _msg("Please enter a valid 10-digit phone number");
+      return;
+    }
+    if (!isValidPincode(pincode)) {
+      _msg("Please enter a valid 6-digit pincode");
       return;
     }
 
     Map<String, dynamic> contactData = {
       'contactDetails': {
-        'phone': phoneController.text,
-        'email': emailController.text,
-        'address': addressController.text,
-        'pincode': pincodeController.text,
+        'phone': phone,
+        'email': email,
+        'address': address,
+        'pincode': pincode,
       }
     };
 
@@ -38,6 +62,7 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
 
     try {
       await FirebaseFirestore.instance.collection(collectionName).doc(widget.ngoId).set(contactData, SetOptions(merge: true));
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -45,7 +70,7 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
         ),
       );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+      _msg("Could not save contact details. Please check your connection and try again.");
     }
   }
 

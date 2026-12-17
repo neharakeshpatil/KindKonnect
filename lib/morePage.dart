@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kindkonnect/notificationPeople.dart';
+import 'myDonations.dart';
 import 'bottom_nav_bar.dart';
 import 'loginPeople.dart'; // Import your login screen
 import 'privacyPolicy.dart'; // Import your Privacy Policy page
@@ -57,6 +58,12 @@ class MorePage extends StatelessWidget {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => UserNotificationsScreen()),
+                );
+              }),
+              _buildOption(context, "My Donations", () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => MyDonationsScreen()),
                 );
               }),
               _buildOption(context, "Privacy Policy", () {
