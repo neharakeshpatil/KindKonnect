@@ -4,10 +4,6 @@ import 'loginNGO.dart'; // Ensure this file exists
 import 'ngoDetails.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
-void main() {
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: ForgotPasswordScreen2()));
-}
-
 class ForgotPasswordScreen2 extends StatefulWidget {
   @override
   _ForgotPasswordScreenState2 createState() => _ForgotPasswordScreenState2();

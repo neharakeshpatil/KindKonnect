@@ -68,3 +68,16 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Android native build output (generated, should never be committed)
+**/.cxx/
+android/app/.cxx/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# Archives and local backups
+*.zip
+
+# Local environment files
+.env

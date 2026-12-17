@@ -1,2 +1,0 @@
-D:/kindkonnect/android/app/.cxx/Debug/1y3v2l2x/x86_64/CMakeFiles/edit_cache.dir
-D:/kindkonnect/android/app/.cxx/Debug/1y3v2l2x/x86_64/CMakeFiles/rebuild_cache.dir

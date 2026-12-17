@@ -6,10 +6,6 @@ import 'homePage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';// Assuming this is your next screen after login
 import 'auth_errors.dart';
 
-void main() {
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: LoginScreen()));
-}
-
 class LoginScreen extends StatefulWidget {
   @override
   _LoginScreenState createState() => _LoginScreenState();

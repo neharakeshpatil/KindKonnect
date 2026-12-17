@@ -4,10 +4,6 @@ import 'loginPeople.dart';
 import 'peopleRegistration.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
-void main() {
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: ForgotPasswordScreen()));
-}
-
 class ForgotPasswordScreen extends StatefulWidget {
   @override
   _ForgotPasswordScreenState createState() => _ForgotPasswordScreenState();

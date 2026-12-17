@@ -4,20 +4,6 @@ import 'donatePage.dart';
 import 'volunteer_connect.dart';
 import 'bottom_nav_bar.dart';
 
-void main() {
-  runApp(KindConnectApp());
-}
-
-class KindConnectApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: HomePage(),
-    );
-  }
-}
-
 class HomePage extends StatefulWidget {
   @override
   _HomePageState createState() => _HomePageState();
