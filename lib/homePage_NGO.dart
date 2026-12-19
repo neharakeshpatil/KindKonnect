@@ -4,16 +4,6 @@ import 'bottom_nav_bar_NGO.dart'; // Assuming this exists
 import 'eventCreationForm.dart';
 import 'ngo_helper.dart';
 
-class KindKonnectApp extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: DashboardPage(),
-    );
-  }
-}
-
 class DashboardPage extends StatefulWidget {
   @override
   _DashboardPageState createState() => _DashboardPageState();
@@ -137,7 +127,6 @@ class _DashboardPageState extends State<DashboardPage> {
                         context,
                         MaterialPageRoute(builder: (context) => EventCreationFormScreen()),
                       );
-                      print('Create form clicked');
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Color(0xFF578E7E),

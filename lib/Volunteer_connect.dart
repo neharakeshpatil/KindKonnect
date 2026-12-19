@@ -49,34 +49,77 @@ class _VolunteerConnectScreenState extends State<VolunteerConnectScreen> {
         ),
         centerTitle: true,
       ),
-      body: StreamBuilder(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection("Event").snapshots(),
-        builder: (context, AsyncSnapshot<QuerySnapshot> snapshot) {
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  "Could not load events. Please check your connection and try again.",
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
           if (!snapshot.hasData) {
             return Center(child: CircularProgressIndicator());
           }
 
-          var data = snapshot.data!.docs;
+          final now = DateTime.now();
+          final startOfToday = DateTime(now.year, now.month, now.day);
+
+          // Only complete, upcoming events that can accept applications
+          final data = snapshot.data!.docs.where((doc) {
+            final d = doc.data();
+            final info = d['eventinfo'];
+            if (info is! Map) return false;
+            if ((d['ngoId'] ?? '').toString().isEmpty) return false;
+            final date = DateTime.tryParse((info['date'] ?? '').toString());
+            if (date != null && date.isBefore(startOfToday)) return false;
+            return true;
+          }).toList()
+            ..sort((a, b) {
+              final ta = a.data()['createdAt'];
+              final tb = b.data()['createdAt'];
+              if (ta is! Timestamp || tb is! Timestamp) return 0;
+              return tb.compareTo(ta); // newest first
+            });
+
+          if (data.isEmpty) {
+            return Center(
+              child: Text("No upcoming events available",
+                  style: TextStyle(fontSize: 16, color: Colors.black54)),
+            );
+          }
 
           return ListView.builder(
             padding: EdgeInsets.all(16),
             itemCount: data.length,
             itemBuilder: (context, index) {
               var event = data[index];
-              var details = event['eventinfo'];
+              final eventData = event.data();
+              final details = Map<String, dynamic>.from(eventData['eventinfo'] as Map);
+
+              final required =
+              int.tryParse((details['volunteersRequired'] ?? '').toString());
+              final accepted = ((eventData['acceptedCount'] as num?) ?? 0).toInt();
+              final isFull = required != null && accepted >= required;
 
               return VolunteerCard(
-                imageUrl: details['imageUrl'] ?? "https://www.spjimr.org/wp-content/uploads/2023/03/beach-4-min-jpg.webp", // Placeholder image if null
-                title: details['eventName'] ?? "No Title",
-                description: details['description'] ?? "No Description Available",
-                location: details['location'] ?? "No Location",
+                imageUrl: (details['imageUrl'] ?? '').toString(),
+                title: (details['eventName'] ?? "No Title").toString(),
+                description: (details['description'] ?? "No Description Available").toString(),
+                location: (details['location'] ?? "No Location").toString(),
+                isFull: isFull,
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => EventDetailsPage(eventId: event.id), // Pass event ID
                     ),
-                  );// Handle event click (Navigate to event details)
+                  );
                 },
               );
             },
@@ -91,14 +134,25 @@ class _VolunteerConnectScreenState extends State<VolunteerConnectScreen> {
 class VolunteerCard extends StatelessWidget {
   final String imageUrl, title, description, location;
   final VoidCallback onTap;
+  final bool isFull;
 
   VolunteerCard({
+    this.isFull = false,
     required this.imageUrl,
     required this.title,
     required this.description,
     required this.location,
     required this.onTap,
   });
+
+  Widget _placeholder() {
+    return Container(
+      height: 200,
+      width: double.infinity,
+      color: Colors.grey[300],
+      child: Icon(Icons.volunteer_activism, size: 60, color: Colors.grey[600]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +168,15 @@ class VolunteerCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.only(topLeft: Radius.circular(10), topRight: Radius.circular(10)),
-            child: Image.network(imageUrl, fit: BoxFit.cover, height: 200, width: double.infinity),
+            child: imageUrl.isEmpty
+                ? _placeholder()
+                : Image.network(
+              imageUrl,
+              fit: BoxFit.cover,
+              height: 200,
+              width: double.infinity,
+              errorBuilder: (context, error, stackTrace) => _placeholder(),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(8.0),
@@ -141,7 +203,7 @@ class VolunteerCard extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: onTap,
-                child: Text("Join Event"),
+                child: Text(isFull ? "Event Full" : "Join Event"),
               ),
             ),
           ),

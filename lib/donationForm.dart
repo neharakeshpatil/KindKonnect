@@ -23,6 +23,16 @@ class _DonationFormState extends State<DonationForm> {
   final _formKey = GlobalKey<FormState>();
   String donorName = '';
   String? idType;
+
+  // "Food, Clothes ,Books" -> [Food, Clothes, Books]; never empty
+  List<String> get _donationItems {
+    final items = widget.donationType
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty && e != 'Not specified')
+        .toList();
+    return items.isEmpty ? ['Other'] : items;
+  }
   String idNumber = '';
   List<String> selectedItems = [];
   String? donationMethod;
@@ -81,7 +91,7 @@ class _DonationFormState extends State<DonationForm> {
                     },
                   ),
                 const SizedBox(height: 16),
-                _buildCheckboxField("What do you want to donate?", widget.donationType.split(',')),
+                _buildCheckboxField("What do you want to donate?", _donationItems),
                 const SizedBox(height: 16),
                 _buildRadioField("How would you like to donate?", ["Self", "Pickup"], donationMethod, (value) {
                   setState(() {

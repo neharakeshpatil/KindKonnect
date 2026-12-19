@@ -50,7 +50,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       final UserCredential userCredential = await FirebaseAuth.instance
           .createUserWithEmailAndPassword(
         email: email,
-        password: _passwordController.text,
+        password: _passwordController.text.trim(),
       );
 
       createdUser = userCredential.user;

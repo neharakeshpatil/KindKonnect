@@ -67,11 +67,7 @@ class HelpAndSupportPage extends StatelessWidget {
               ),
               SizedBox(height: 8),
               Text(
-                "📧 Email Support: chudasamadishita28@gmail.com",
-                style: TextStyle(fontSize: 16, color: Colors.black),
-              ),
-              Text(
-                "📞 Helpline: 8451010322",
+                "📧 Email Support: neharpatil.25@gmail.com",
                 style: TextStyle(fontSize: 16, color: Colors.black),
               ),
               Text(

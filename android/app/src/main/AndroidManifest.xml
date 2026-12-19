@@ -1,15 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.example.kindkonnect">
 
-    <!-- Permissions -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <!-- WRITE_EXTERNAL_STORAGE is deprecated in Android 10+ -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
-
-    <!-- Declare camera as optional to avoid warning -->
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Required for Firebase and network images in release builds -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="KindKonnect"

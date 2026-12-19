@@ -470,6 +470,13 @@ class _ApplicationNotificationTabState
 
   String _valueText(dynamic v) {
     if (v == null) return '-';
+    if (v is Timestamp) {
+      final d = v.toDate();
+      final hasTime = d.hour != 0 || d.minute != 0;
+      return hasTime
+          ? '${_formatDate(d)}, ${_formatClock(d.hour, d.minute)}'
+          : _formatDate(d);
+    }
     if (v is bool) return v ? 'Yes' : 'No';
     if (v is List) return v.join(', ');
     return v.toString();
@@ -536,7 +543,10 @@ class _ApplicationNotificationTabState
 
   Widget _buildCard(String docId, Map<String, dynamic> data) {
     final formData = data['formData'] as Map<String, dynamic>?;
-    final name = (formData?['field_0'] ?? data['name'] ?? 'Unknown').toString();
+    final String savedName = (data['applicantName'] ?? '').toString().trim();
+    final name = savedName.isNotEmpty
+        ? savedName
+        : (formData?['field_0'] ?? data['name'] ?? 'Unknown').toString();
     final eventId = (data['eventId'] ?? '').toString();
     final userId = (data['userId'] ?? '').toString();
     final status = _statusOf(data);

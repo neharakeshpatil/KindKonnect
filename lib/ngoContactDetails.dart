@@ -25,7 +25,19 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  bool _isSaving = false;
+
   Future<void> _saveContactDetails() async {
+    if (_isSaving) return; // ignore double taps
+    setState(() => _isSaving = true);
+    try {
+      await _saveContactDetailsInner();
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _saveContactDetailsInner() async {
     final String email = emailController.text.trim();
     final String phoneInput = phoneController.text.trim();
     final String pincode = pincodeController.text.trim();
@@ -58,7 +70,7 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
       }
     };
 
-    String collectionName = widget.selectedRole == 'NGO' ? "NGOs" : widget.selectedRole == 'Organization' ? "Organization" : "AllOfTheAbove";
+    const String collectionName = 'NGOs';
 
     try {
       await FirebaseFirestore.instance.collection(collectionName).doc(widget.ngoId).set(contactData, SetOptions(merge: true));
@@ -189,10 +201,7 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
         Expanded(
           child: OutlinedButton(
             onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => NGORegisterScreen()),
-              );
+              Navigator.pop(context);
             },
             child: Text("Back", style: TextStyle(color: Color(0xFF578E7E), fontSize: 16)),
           ),
@@ -200,7 +209,7 @@ class _ContactDetailsScreen extends State<ContactDetailsScreen> {
         SizedBox(width: 16),
         Expanded(
           child: ElevatedButton(
-            onPressed: _saveContactDetails,
+            onPressed: _isSaving ? null : _saveContactDetails,
             style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF578E7E)),
             child: Text("Next", style: TextStyle(color: Colors.white, fontSize: 16)),
           ),

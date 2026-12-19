@@ -156,8 +156,13 @@ class EventDetailPage extends StatelessWidget {
                         children: responses.map((doc) {
                           final data = doc.data() as Map<String, dynamic>;
                           final formData = data['formData'] ?? {};
-                          final name = formData['field_0'] ?? 'No Name';
-                          final status = data['status'] ?? 'Pending';
+                          final String savedName =
+                          (data['applicantName'] ?? '').toString().trim();
+                          final name = savedName.isNotEmpty
+                              ? savedName
+                              : (formData['field_0'] ?? 'No Name').toString();
+                          final status =
+                          (data['status'] ?? 'pending').toString();
 
                           return _volunteerTile(name, status);
                         }).toList(),
@@ -242,12 +247,14 @@ class EventDetailPage extends StatelessWidget {
             ],
           ),
           Text(
-            status,
+            status.isEmpty
+                ? status
+                : status[0].toUpperCase() + status.substring(1),
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: status == 'Accepted'
+              color: status == 'accepted'
                   ? Colors.green
-                  : status == 'Rejected'
+                  : status == 'rejected'
                   ? Colors.red
                   : Colors.orange,
             ),

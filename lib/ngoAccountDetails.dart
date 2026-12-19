@@ -4,6 +4,7 @@ import 'package:kindkonnect/loginNGO.dart';
 import 'ngoContactDetails.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'auth_errors.dart';
+import 'validators.dart';
 
 
 class AccountDetailsScreen extends StatefulWidget {
@@ -33,13 +34,33 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  bool _isSaving = false;
+
   Future<void> _saveAccountDetails() async {
+    if (_isSaving) return; // ignore double taps
+    setState(() => _isSaving = true);
+    try {
+      await _saveAccountDetailsInner();
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _saveAccountDetailsInner() async {
     final String email = usernameController.text.trim();
     final String password = passwordController.text.trim();
 
     // 1. Validate everything BEFORE creating the account
     if (email.isEmpty || password.isEmpty) {
-      _msg("Username and Password are required");
+      _msg("Email and Password are required");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      _msg("Please enter a valid email address");
+      return;
+    }
+    if (password.length < 6) {
+      _msg("Password must be at least 6 characters");
       return;
     }
 
@@ -56,11 +77,8 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
       }
     }
 
-    final String collectionName = widget.selectedRole == 'NGO'
-        ? "NGOs"
-        : widget.selectedRole == 'Organization'
-        ? "Organization"
-        : "AllOfTheAbove";
+    // Every kind of organization is saved in the same collection
+    const String collectionName = 'NGOs';
 
     User? createdUser;
     DocumentReference<Map<String, dynamic>>? idRef;
@@ -180,7 +198,7 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
             _buildNavigationTabs(),
             SizedBox(height: 40),
             _buildTextField(
-                "Username", "Enter your username", false, usernameController),
+                "Email", "Enter your email address", false, usernameController),
             SizedBox(height: 16),
             _buildTextField(
                 "Password", "Enter your password", true, passwordController),
@@ -258,7 +276,7 @@ class _AccountDetailsScreen extends State<AccountDetailsScreen> {
         SizedBox(width: 16),
         Expanded(
           child: ElevatedButton(
-            onPressed: _saveAccountDetails,
+            onPressed: _isSaving ? null : _saveAccountDetails,
             style: ElevatedButton.styleFrom(backgroundColor: Color(0xFF578E7E)),
             child: Text(
                 "Finish", style: TextStyle(color: Colors.white, fontSize: 16)),

@@ -16,6 +16,7 @@ class ApplicationForm extends StatefulWidget {
 class _ApplicationFormState extends State<ApplicationForm> {
   final _formKey = GlobalKey<FormBuilderState>();
   List<Map<String, dynamic>> formFields = [];
+  String formTitle = 'Application Form';
   bool isLoading = true;
 
   @override
@@ -32,8 +33,10 @@ class _ApplicationFormState extends State<ApplicationForm> {
           .get();
 
       final fields = doc.data()?['formFields'];
+      final title = (doc.data()?['formTitle'] ?? '').toString().trim();
       if (!mounted) return;
       setState(() {
+        if (title.isNotEmpty) formTitle = title;
         if (fields is List) {
           formFields = fields
               .map((e) => Map<String, dynamic>.from(e as Map))
@@ -62,6 +65,19 @@ class _ApplicationFormState extends State<ApplicationForm> {
     if (!(_formKey.currentState?.saveAndValidate() ?? false)) return;
 
     final formData = _formKey.currentState?.value;
+
+    // A required group of checkboxes needs at least one ticked option
+    for (var i = 0; i < formFields.length; i++) {
+      final f = formFields[i];
+      if (f['type'] == 'Checkbox' && f['required'] == true) {
+        final options = (f['options'] as List?) ?? [];
+        final anyTicked = options.any((o) => formData?['field_${i}_$o'] == true);
+        if (!anyTicked) {
+          _snack("Please select at least one option for \"${f['label']}\"");
+          return;
+        }
+      }
+    }
 
     bool hasData = formData?.values.any((value) =>
     value != null &&
@@ -119,7 +135,16 @@ class _ApplicationFormState extends State<ApplicationForm> {
         return;
       }
 
+      // Save the applicant's real name so the NGO doesn't depend on question 1
+      String applicantName = '';
+      try {
+        final userDoc = await db.collection('users').doc(user.uid).get();
+        applicantName = (userDoc.data()?['username'] ?? '').toString().trim();
+      } catch (_) {}
+      if (applicantName.isEmpty) applicantName = user.email ?? 'Volunteer';
+
       await db.collection('responses').add({
+        'applicantName': applicantName,
         'eventId': widget.eventId,
         'ngoId': ngoId,
         'formData': formData,
@@ -148,7 +173,8 @@ class _ApplicationFormState extends State<ApplicationForm> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              field['label'].isNotEmpty ? field['label'] : "Untitled Field",
+              (field['label'].isNotEmpty ? field['label'] : "Untitled Field") +
+                  (field['required'] == true ? " *" : ""),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -209,12 +235,6 @@ class _ApplicationFormState extends State<ApplicationForm> {
             return FormBuilderCheckbox(
               name: "field_${index}_$option",
               title: Text(option.toString()),
-              validator: (value) {
-                if (field['required'] == true && value != true) {
-                  return 'This option is required';
-                }
-                return null;
-              },
             );
           }).toList(),
         );
@@ -288,8 +308,7 @@ class _ApplicationFormState extends State<ApplicationForm> {
     return Scaffold(
       backgroundColor: const Color(0xFFFDF6E4),
       appBar: AppBar(
-        title:
-        const Text('Application Form', style: TextStyle(color: Colors.white)),
+        title: Text(formTitle, style: const TextStyle(color: Colors.white)),
         backgroundColor: const Color(0xFF578E7E),
         iconTheme: const IconThemeData(color: Colors.white),
       ),

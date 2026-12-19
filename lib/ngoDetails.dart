@@ -14,6 +14,8 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
   TimeOfDay? openingTime;
   TimeOfDay? closingTime;
   String? selectedRole;
+  String? _docId; // reused if the person goes back and presses Next again
+  bool _isSaving = false;
   final TextEditingController organizationNameController = TextEditingController();
   final TextEditingController uniqueIDController = TextEditingController();
   final TextEditingController websiteController = TextEditingController();
@@ -39,7 +41,19 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
   }
 
   Future<void> _registerNGO() async {
-    if (selectedRole == null || organizationNameController.text.isEmpty || uniqueIDController.text.isEmpty) {
+    if (_isSaving) return; // ignore double taps
+    setState(() => _isSaving = true);
+    try {
+      await _registerNGOInner();
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _registerNGOInner() async {
+    if (selectedRole == null ||
+        organizationNameController.text.trim().isEmpty ||
+        uniqueIDController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Please fill all required fields")));
       return;
     }
@@ -73,26 +87,33 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
       return;
     }
 
-    String collectionName = selectedRole == 'NGO' ? "NGOs" : selectedRole == 'Organization' ? "Organization" : "AllOfTheAbove";
-    DocumentReference docRef = FirebaseFirestore.instance.collection(collectionName).doc();
+    // Every kind of organization is saved in the same collection, so donors,
+    // search and profiles all find them.
+    final ngos = FirebaseFirestore.instance.collection('NGOs');
+    final DocumentReference docRef = _docId == null ? ngos.doc() : ngos.doc(_docId);
+    _docId = docRef.id;
 
     Map<String, dynamic> ngoData = {
       'ngoDetails': {
-        'organizationName': organizationNameController.text,
+        'organizationName': organizationNameController.text.trim(),
         'uniqueID': uniqueId,
         'role': selectedRole,
         'openingTime': openingTime?.format(context) ?? "Not specified",
         'closingTime': closingTime?.format(context) ?? "Not specified",
-        'website': websiteController.text,
-        'instagram': instagramController.text,
-        'facebook': facebookController.text,
-        'description': descriptionController.text,
-        if (selectedRole == 'NGO' || selectedRole == 'All of the above') 'donationType': donationTypeController.text,
+        'website': websiteController.text.trim(),
+        'instagram': instagramController.text.trim(),
+        'facebook': facebookController.text.trim(),
+        'description': descriptionController.text.trim(),
+        if (selectedRole == 'NGO' || selectedRole == 'All of the above') 'donationType': donationTypeController.text
+            .split(',')
+            .map((x) => x.trim())
+            .where((x) => x.isNotEmpty)
+            .join(','),
       }
     };
 
     try {
-      await docRef.set(ngoData);
+      await docRef.set(ngoData, SetOptions(merge: true));
       if (!mounted) return;
       String ngoId = docRef.id;
       Navigator.push(
@@ -102,7 +123,10 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
         ),
       );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Could not save your details. Please check your connection and try again.")),
+      );
     }
   }
 
@@ -362,7 +386,7 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
         Expanded(
           child: OutlinedButton(
             onPressed: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => LoginScreen1()));
+              Navigator.pop(context);
             },
             child: const Text("Back", style: TextStyle(color: Color(0xFF578E7E), fontSize: 16)),
           ),
@@ -370,7 +394,7 @@ class _NGORegisterScreenState extends State<NGORegisterScreen> {
         const SizedBox(width: 16),
         Expanded(
           child: ElevatedButton(
-            onPressed: _registerNGO,
+            onPressed: _isSaving ? null : _registerNGO,
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF578E7E)),
             child: const Text("Next", style: TextStyle(color: Colors.white, fontSize: 16)),
           ),

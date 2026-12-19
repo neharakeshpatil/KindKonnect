@@ -153,7 +153,7 @@ class PrivacyPolicyPage extends StatelessWidget {
                     ),
                     SizedBox(height: 8),
                     Text(
-                      "Email: dishita@gmail.com\nPhone: 8451010322",
+                      "Email: neharpatil.25@gmail.com",
                       style: TextStyle(fontSize: 16, color: Colors.black),
                     ),
                   ],

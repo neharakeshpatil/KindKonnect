@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'loginNGO.dart'; // Ensure this file exists
 import 'ngoDetails.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'auth_errors.dart';
+import 'validators.dart';
 
 class ForgotPasswordScreen2 extends StatefulWidget {
   @override
@@ -14,31 +16,45 @@ class _ForgotPasswordScreenState2 extends State<ForgotPasswordScreen2> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   /// Function to send password reset link
-  Future<void> _resetPassword() async {
-    if (_formKey.currentState!.validate()) {
-      try {
-        await FirebaseAuth.instance.sendPasswordResetEmail(email: _emailController.text);
-        Fluttertoast.showToast(
-          msg: "Reset link sent! Check your email.",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.green,
-          textColor: Colors.white,
-        );
+  bool _isSending = false;
 
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => LoginScreen1()), // Navigate back to NGO login screen
-        );
-      } catch (e) {
-        Fluttertoast.showToast(
-          msg: "Error: ${e.toString()}",
-          toastLength: Toast.LENGTH_LONG,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
+  void _toast(String msg, Color color) {
+    Fluttertoast.showToast(
+      msg: msg,
+      toastLength: Toast.LENGTH_LONG,
+      gravity: ToastGravity.BOTTOM,
+      backgroundColor: color,
+      textColor: Colors.white,
+    );
+  }
+
+  Future<void> _resetPassword() async {
+    if (_isSending) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    final email = _emailController.text.trim();
+    if (!isValidEmail(email)) {
+      _toast("Please enter a valid email address", Colors.red);
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      _toast("Reset link sent! Check your email.", Colors.green);
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => LoginScreen1()),
+      );
+    } catch (e) {
+      if (e is FirebaseAuthException && e.code == 'user-not-found') {
+        _toast("No account found with this email.", Colors.red);
+      } else {
+        _toast(friendlyAuthError(e), Colors.red);
       }
+      if (mounted) setState(() => _isSending = false);
     }
   }
 

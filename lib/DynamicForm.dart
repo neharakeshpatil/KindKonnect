@@ -28,6 +28,7 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
         "type": fieldType,
         "label": "",
         "options": [],
+        "required": false,
         "value": null,
       });
     });
@@ -86,6 +87,7 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
       final formFields = fields.map((field) => {
         'type': field['type'],
         'label': field['label'].toString().trim(),
+        'required': field['required'] == true,
         'options': (field['options'] as List)
             .map((o) => o.toString().trim())
             .where((o) => o.isNotEmpty)
@@ -95,6 +97,8 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
       await FirebaseFirestore.instance.collection('Event').doc(eventId).set({
         ...?widget.eventData,
         'formFields': formFields,
+        if (formTitle.trim().isNotEmpty && formTitle != 'Untitled Form')
+          'formTitle': formTitle.trim(),
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -205,7 +209,8 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  field["label"].isNotEmpty ? field["label"] : "Untitled Field",
+                                  (field["label"].isNotEmpty ? field["label"] : "Untitled Field") +
+                                      (field["required"] == true ? " *" : ""),
                                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 8),
@@ -265,6 +270,16 @@ class _DynamicFormPageState extends State<DynamicFormPage> {
                                       initialValue: field["options"].join(", "),
                                       onChanged: (value) => _updateOptions(index, value),
                                     ),
+                                  CheckboxListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    controlAffinity: ListTileControlAffinity.leading,
+                                    dense: true,
+                                    activeColor: const Color(0xFF578E7E),
+                                    title: const Text("Required"),
+                                    value: field["required"] == true,
+                                    onChanged: (v) =>
+                                        setState(() => fields[index]["required"] = v ?? false),
+                                  ),
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: TextButton(

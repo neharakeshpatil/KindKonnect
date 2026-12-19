@@ -1,0 +1,162 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The logged-in account is an NGO account (has an NGO_Auth document).
+    function isNgoAccount() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/NGO_Auth/$(request.auth.uid));
+    }
+
+    // The logged-in user owns the NGO profile document with this id.
+    function profileOwner(col, ngoId) {
+      return exists(/databases/$(database)/documents/$(col)/$(ngoId)) &&
+        get(/databases/$(database)/documents/$(col)/$(ngoId)).data.uid == request.auth.uid;
+    }
+
+    function ownsNgo(ngoId) {
+      return signedIn() && ngoId is string && ngoId != '' && (
+        profileOwner('NGOs', ngoId) ||
+        profileOwner('Organization', ngoId) ||
+        profileOwner('AllOfTheAbove', ngoId)
+      );
+    }
+
+    // Only the "status" field is being changed.
+    function onlyStatusChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+
+    // The NGO may change the status or hide the item from its own list.
+    function onlyStatusOrHiddenChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'hiddenByNgo']);
+    }
+
+    // ---------- NGO profiles ----------
+    // Registration writes the profile BEFORE the NGO account exists, so an
+    // unclaimed profile (no uid yet) may be created/updated. Once the uid is
+    // set, only that NGO can change it.
+    function canCreateProfile() {
+      return !('uid' in request.resource.data) ||
+        (signedIn() && request.resource.data.uid == request.auth.uid);
+    }
+
+    function canUpdateProfile() {
+      return (!('uid' in resource.data) &&
+              (!('uid' in request.resource.data) ||
+               (signedIn() && request.resource.data.uid == request.auth.uid)))
+          || (signedIn() && resource.data.uid == request.auth.uid &&
+              request.resource.data.uid == resource.data.uid);
+    }
+
+    match /NGOs/{id} {
+      allow read: if signedIn();
+      allow create: if canCreateProfile();
+      allow update: if canUpdateProfile();
+      allow delete: if false;
+    }
+    match /Organization/{id} {
+      allow read: if signedIn();
+      allow create: if canCreateProfile();
+      allow update: if canUpdateProfile();
+      allow delete: if false;
+    }
+    match /AllOfTheAbove/{id} {
+      allow read: if signedIn();
+      allow create: if canCreateProfile();
+      allow update: if canUpdateProfile();
+      allow delete: if false;
+    }
+
+    // ---------- private NGO login + bank details ----------
+    match /NGO_Auth/{uid} {
+      allow read, update: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid &&
+                       request.resource.data.role == 'NGO';
+      allow delete: if false;
+    }
+
+    // ---------- normal users ----------
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- events ----------
+    match /Event/{eventId} {
+      allow read: if signedIn();
+      allow create: if isNgoAccount() && ownsNgo(request.resource.data.ngoId);
+      allow update: if ownsNgo(resource.data.ngoId) &&
+                       request.resource.data.ngoId == resource.data.ngoId;
+      allow delete: if ownsNgo(resource.data.ngoId);
+    }
+
+    // ---------- donations ----------
+    match /donations/{donationId} {
+      allow create: if signedIn() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.ngoId is string &&
+                       request.resource.data.status == 'pending';
+      allow read: if signedIn() &&
+                     (resource.data.userId == request.auth.uid ||
+                      ownsNgo(resource.data.ngoId));
+      allow update: if ownsNgo(resource.data.ngoId) && onlyStatusOrHiddenChanged();
+      allow delete: if ownsNgo(resource.data.ngoId);
+    }
+
+    // ---------- volunteer applications ----------
+    match /responses/{responseId} {
+      allow create: if signedIn() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.status == 'pending';
+      allow read: if signedIn() &&
+                     (resource.data.userId == request.auth.uid ||
+                      ownsNgo(resource.data.ngoId));
+      allow update: if ownsNgo(resource.data.ngoId) && onlyStatusOrHiddenChanged();
+      allow delete: if ownsNgo(resource.data.ngoId);
+    }
+
+    // ---------- notifications to users (sent by NGOs) ----------
+    match /user_notifications/{notificationId} {
+      allow create: if isNgoAccount() && request.resource.data.userId is string;
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && resource.data.userId == request.auth.uid &&
+                       onlyStatusChanged();
+    }
+
+    // Written by the app, never read back.
+    match /notifications/{id} {
+      allow create: if signedIn();
+      allow read, update, delete: if false;
+    }
+
+    // ---------- valid NGO registration IDs ----------
+    // Registration happens before login, so a single ID can be looked up by
+    // anyone, but the list cannot be browsed. A signed-in NGO claims an
+    // unclaimed ID once (or releases its own claim if registration fails).
+    match /allowedNgoIds/{idKey} {
+      allow get: if true;
+      allow list: if false;
+      allow update: if signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['claimed', 'claimedBy', 'ngoId']) && (
+          (resource.data.get('claimed', false) != true &&
+           request.resource.data.claimed == true &&
+           request.resource.data.claimedBy == request.auth.uid)
+          ||
+          (resource.data.get('claimedBy', '') == request.auth.uid &&
+           request.resource.data.claimed == false)
+        );
+      allow create, delete: if false;
+    }
+
+    // Everything else is blocked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

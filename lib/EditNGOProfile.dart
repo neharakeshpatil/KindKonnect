@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'image_utils.dart';
+import 'validators.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class EditNGOProfileScreen extends StatefulWidget {
   final Map<String, dynamic> userData;
@@ -38,119 +40,230 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
   late TextEditingController ifscCodeController;
   late TextEditingController upiIdController;
 
+  bool _isLoading = true;
+  bool _isSaving = false;
+  String _uid = '';
+  DocumentReference<Map<String, dynamic>>? _profileRef;
+
   @override
   void initState() {
     super.initState();
 
-    var ngoDetails = widget.userData["ngoDetails"] ?? {};
-    var contactDetails = widget.userData["contactDetails"] ?? {};
-    var bankDetails = widget.userData["bankAccountDetails"] ?? {};
+    organizationNameController = TextEditingController();
+    uniqueIdController = TextEditingController();
+    openingTimeController = TextEditingController();
+    closingTimeController = TextEditingController();
+    websiteController = TextEditingController();
+    instagramController = TextEditingController();
+    facebookController = TextEditingController();
+    descriptionController = TextEditingController();
+    donationTypeController = TextEditingController();
+    imageUrlController = TextEditingController();
 
-    organizationNameController = TextEditingController(text: ngoDetails["organizationName"] ?? "");
-    uniqueIdController = TextEditingController(text: ngoDetails["uniqueID"] ?? "");
-    openingTimeController = TextEditingController(text: ngoDetails["openingTime"] ?? "");
-    closingTimeController = TextEditingController(text: ngoDetails["closingTime"] ?? "");
-    websiteController = TextEditingController(text: ngoDetails["website"] ?? "");
-    instagramController = TextEditingController(text: ngoDetails["instagram"] ?? "");
-    facebookController = TextEditingController(text: ngoDetails["facebook"] ?? "");
-    descriptionController = TextEditingController(text: ngoDetails["description"] ?? "");
-    donationTypeController = TextEditingController(text: ngoDetails["donationType"] ?? "");
-    imageUrlController = TextEditingController(text: ngoDetails["imageUrl"] ?? "");
+    emailController = TextEditingController();
+    phoneController = TextEditingController();
+    addressController = TextEditingController();
+    pincodeController = TextEditingController();
 
-    emailController = TextEditingController(text: contactDetails["email"] ?? "");
-    phoneController = TextEditingController(text: contactDetails["phone"] ?? "");
-    addressController = TextEditingController(text: contactDetails["address"] ?? "");
-    pincodeController = TextEditingController(text: contactDetails["pincode"] ?? "");
+    accountHolderNameController = TextEditingController();
+    accountNumberController = TextEditingController();
+    confirmAccountNumberController = TextEditingController();
+    ifscCodeController = TextEditingController();
+    upiIdController = TextEditingController();
 
-    accountHolderNameController = TextEditingController(text: bankDetails["cardHolderName"] ?? "");
-    accountNumberController = TextEditingController(text: bankDetails["accountNumber"] ?? "");
-    confirmAccountNumberController = TextEditingController(text: bankDetails["accountNumber"] ?? "");
-    ifscCodeController = TextEditingController(text: bankDetails["ifscCode"] ?? "");
-    upiIdController = TextEditingController(text: bankDetails["upiid"] ?? "");
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      organizationNameController,
+      uniqueIdController,
+      openingTimeController,
+      closingTimeController,
+      websiteController,
+      instagramController,
+      facebookController,
+      descriptionController,
+      donationTypeController,
+      imageUrlController,
+      emailController,
+      phoneController,
+      addressController,
+      pincodeController,
+      accountHolderNameController,
+      accountNumberController,
+      confirmAccountNumberController,
+      ifscCodeController,
+      upiIdController,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Map<String, dynamic> _asMap(dynamic v) =>
+      v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+
+  /// Loads the real saved values (not the "Not provided" display text),
+  /// so saving never overwrites the image, social links or other fields.
+  Future<void> _load() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception('not-logged-in');
+      _uid = user.uid;
+
+      final authDoc = await _firestore.collection('NGO_Auth').doc(_uid).get();
+      final bank = _asMap(authDoc.data()?['bankAccountDetails']);
+
+      final query = await _firestore
+          .collection('NGOs')
+          .where('uid', isEqualTo: _uid)
+          .limit(1)
+          .get();
+
+      Map<String, dynamic> ngo = {};
+      Map<String, dynamic> contact = {};
+      if (query.docs.isNotEmpty) {
+        _profileRef = query.docs.first.reference;
+        final data = query.docs.first.data();
+        ngo = _asMap(data['ngoDetails']);
+        contact = _asMap(data['contactDetails']);
+      }
+
+      String v(Map<String, dynamic> m, String k) => (m[k] ?? '').toString();
+
+      organizationNameController.text = v(ngo, 'organizationName');
+      uniqueIdController.text = v(ngo, 'uniqueID');
+      openingTimeController.text = v(ngo, 'openingTime');
+      closingTimeController.text = v(ngo, 'closingTime');
+      websiteController.text = v(ngo, 'website');
+      instagramController.text = v(ngo, 'instagram');
+      facebookController.text = v(ngo, 'facebook');
+      descriptionController.text = v(ngo, 'description');
+      donationTypeController.text = v(ngo, 'donationType');
+      imageUrlController.text = v(ngo, 'imageUrl');
+
+      emailController.text = v(contact, 'email');
+      phoneController.text = v(contact, 'phone');
+      addressController.text = v(contact, 'address');
+      pincodeController.text = v(contact, 'pincode');
+
+      accountHolderNameController.text = v(bank, 'cardHolderName');
+      accountNumberController.text = v(bank, 'accountNumber');
+      confirmAccountNumberController.text = v(bank, 'accountNumber');
+      ifscCodeController.text = v(bank, 'ifscCode');
+      upiIdController.text = v(bank, 'upiid');
+
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      _snack("Could not load your profile. Please try again.");
+    }
   }
 
   Future<void> _updateProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving) return;
 
-    if (accountNumberController.text != confirmAccountNumberController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Account numbers don't match")),
-      );
+    final name = organizationNameController.text.trim();
+    final email = emailController.text.trim();
+    final phone = normalizePhone(phoneController.text.trim());
+    final address = addressController.text.trim();
+    final pincode = pincodeController.text.trim();
+    final account = accountNumberController.text.trim();
+    final ifsc = ifscCodeController.text.trim().toUpperCase();
+    final imageRaw = imageUrlController.text.trim();
+
+    if (_profileRef == null) {
+      _snack("Your NGO profile could not be found.");
       return;
     }
-
-    try {
-      String? uid = widget.userData["uid"];
-
-      if (uid == null || uid.isEmpty) {
-        throw Exception("User ID is missing");
+    if (name.isEmpty) {
+      _snack("Please enter the organization name");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      _snack("Please enter a valid email address");
+      return;
+    }
+    if (phone == null) {
+      _snack("Please enter a valid 10-digit phone number");
+      return;
+    }
+    if (address.isEmpty) {
+      _snack("Please enter the address");
+      return;
+    }
+    if (!isValidPincode(pincode)) {
+      _snack("Please enter a valid 6-digit pincode");
+      return;
+    }
+    if (imageRaw.isNotEmpty && !isValidImageUrl(imageRaw)) {
+      _snack("The image link must start with https://");
+      return;
+    }
+    if (account.isNotEmpty) {
+      if (account != confirmAccountNumberController.text.trim()) {
+        _snack("Account numbers don't match");
+        return;
       }
+      if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
+        _snack("Please enter a valid IFSC code (for example SBIN0001234)");
+        return;
+      }
+    }
 
-      await _firestore.collection('NGO_Auth').doc(uid).update({
-        "bankAccountDetails": {
-          "accountNumber": accountNumberController.text,
-          "cardHolderName": accountHolderNameController.text,
-          "ifscCode": ifscCodeController.text,
-          "upiid": upiIdController.text,
-        },
-        "username": emailController.text,
+    // "Food, Clothes ,Books" -> "Food,Clothes,Books"
+    final donationType = donationTypeController.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
+
+    setState(() => _isSaving = true);
+    try {
+      // Update only these fields; anything else on the profile is left alone
+      await _profileRef!.update({
+        'ngoDetails.organizationName': name,
+        'ngoDetails.openingTime': openingTimeController.text.trim(),
+        'ngoDetails.closingTime': closingTimeController.text.trim(),
+        'ngoDetails.website': websiteController.text.trim(),
+        'ngoDetails.instagram': instagramController.text.trim(),
+        'ngoDetails.facebook': facebookController.text.trim(),
+        'ngoDetails.description': descriptionController.text.trim(),
+        'ngoDetails.donationType': donationType,
+        'ngoDetails.imageUrl': normalizeImageUrl(imageRaw),
+        'contactDetails.email': email,
+        'contactDetails.phone': phone,
+        'contactDetails.address': address,
+        'contactDetails.pincode': pincode,
       });
 
-      QuerySnapshot ngoSnapshot = await _firestore.collection('NGOs').where('uid', isEqualTo: uid).get();
-
-      if (ngoSnapshot.docs.isEmpty) {
-        await _firestore.collection('NGOs').add({
-          "uid": uid,
-          "ngoDetails": {
-            "organizationName": organizationNameController.text,
-            "uniqueID": uniqueIdController.text,
-            "openingTime": openingTimeController.text,
-            "closingTime": closingTimeController.text,
-            "website": websiteController.text,
-            "instagram": instagramController.text,
-            "facebook": facebookController.text,
-            "description": descriptionController.text,
-            "donationType": donationTypeController.text,
-            "imageUrl": normalizeImageUrl(imageUrlController.text),
-          },
-          "contactDetails": {
-            "email": emailController.text,
-            "phone": phoneController.text,
-            "address": addressController.text,
-            "pincode": pincodeController.text,
-          },
-        });
-      } else {
-        await ngoSnapshot.docs.first.reference.update({
-          "ngoDetails": {
-            "organizationName": organizationNameController.text,
-            "uniqueID": uniqueIdController.text,
-            "openingTime": openingTimeController.text,
-            "closingTime": closingTimeController.text,
-            "website": websiteController.text,
-            "instagram": instagramController.text,
-            "facebook": facebookController.text,
-            "description": descriptionController.text,
-            "donationType": donationTypeController.text,
-            "imageUrl": normalizeImageUrl(imageUrlController.text),
-          },
-          "contactDetails": {
-            "email": emailController.text,
-            "phone": phoneController.text,
-            "address": addressController.text,
-            "pincode": pincodeController.text,
+      if (account.isNotEmpty) {
+        await _firestore.collection('NGO_Auth').doc(_uid).update({
+          'bankAccountDetails': {
+            'accountNumber': account,
+            'cardHolderName': accountHolderNameController.text.trim(),
+            'ifscCode': ifsc,
+            'upiid': upiIdController.text.trim(),
           },
         });
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Profile updated successfully!")),
-      );
+      _snack("Profile updated successfully!");
+      if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to update profile: ${e.toString()}")),
-      );
+      _snack("Could not update your profile. Please check your connection and try again.");
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -169,7 +282,9 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
+      body: _isLoading
+          ? Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Form(
           key: _formKey,
@@ -192,7 +307,7 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
               _buildTextField(organizationNameController, "Organization Name"),
 
               _buildSectionTitle("Your Unique ID"),
-              _buildTextField(uniqueIdController, "Unique ID"),
+              _buildTextField(uniqueIdController, "Unique ID", readOnly: true),
 
               _buildSectionTitle("Opening and Closing Time"),
               Row(
@@ -256,7 +371,7 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  onPressed: _updateProfile,
+                  onPressed: _isSaving ? null : _updateProfile,
                   child: Text(
                     "Submit",
                     style: TextStyle(fontSize: 18, color: Colors.white),
@@ -285,15 +400,16 @@ class _EditNGOProfileScreenState extends State<EditNGOProfileScreen> {
     );
   }
 
-  Widget _buildTextField(TextEditingController controller, String hint, {int maxLines = 1}) {
+  Widget _buildTextField(TextEditingController controller, String hint, {int maxLines = 1, bool readOnly = false}) {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      readOnly: readOnly,
       decoration: InputDecoration(
         hintText: hint,
         hintStyle: TextStyle(color: Colors.grey),
         filled: true,
-        fillColor: Color(0xFFFDF6E4),
+        fillColor: readOnly ? Colors.grey.shade300 : Color(0xFFFDF6E4),
         contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         border: OutlineInputBorder(
           borderSide: BorderSide(color: Colors.black),
